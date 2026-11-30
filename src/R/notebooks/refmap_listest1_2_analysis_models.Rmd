@@ -192,6 +192,14 @@ cv_reps = 20
 
 ```
 
+## nl_mean_model
+
+```{r}
+
+source(here("src/R/nl_mean_model.R"))
+
+```
+
 # Import data and wrangle
 
 ```{r}
@@ -561,8 +569,6 @@ grid_pred <- insight::get_datagrid(x=subset(m_dA1b_d,
 m_dA1b_bt_pred <- predict(m_dA1b_boot, newdata = grid_pred,
                           model=m_dA1b_deploy, target = 'deployed')
 
-m_dA1b_predict <- transform_dAnnoyMd(predict.glmmTMB.ordbeta(m_dA1b, newdata=stimDataNoAmb, type='response'))
-
 m_dA1b_dep_predict <- transform_dAnnoyMd(m_dA1b_deploy(stimDataNoAmb))
 
 R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA1b_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
@@ -635,7 +641,7 @@ p1 <- ggplot(data=subset(m_dA1b_bt_pred[['predictions']], UASEvents==1)) +
              mapping=aes(x=UASLAEMaxLR, y= dAnnoyanceMedian,
                          colour=factor(AmbientEnvCore),
                          shape=factor(AmbientEnvCore)),    
-             size=1.5, alpha=0.4) +
+             size=1.5, alpha=0.5) +
   
   geom_line(mapping=aes(x=UASLAEMaxLR, y=estimate), colour='black', linewidth=1) +
   geom_ribbon(mapping=aes(x=UASLAEMaxLR, ymin=lower, ymax=upper), fill='black', alpha=0.2) +
@@ -683,16 +689,16 @@ p2 <- ggplot(data=m_dA1b_bt_pred[['predictions']]) +
   labs(x=expression(paste("UAS"~italic(L)[AE]*","~dB)),
        y="Median increase in annoyance")
 
-p1 | p2
+(p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right')
 
 if (saveplots){
   
   filename <- "DataMeld_dAnnoyMdn_PredMod_LAEPred_Ob"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=10, height=4, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=9, height=4, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=10, height=4, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=9, height=4, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -881,8 +887,6 @@ m_dA2a_boot <- boot_mean_model(deployed=m_dA2a_deploy, trial_data=subjDataNoAmb.
                                prediction_intervals = FALSE, pi_draws = 10L,
                                parallel = TRUE, seed = 999, verbose = TRUE)
 
-m_dA2a_predict <- transform_dAnnoyMd(predict.glmmTMB.ordbeta(m_dA2a, newdata=stimDataNoAmb, type='response'))
-
 m_dA2a_dep_predict <- transform_dAnnoyMd(m_dA2a_deploy(stimDataNoAmb))
 
 R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA2a_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
@@ -1041,10 +1045,6 @@ m_dA3a_boot <- boot_mean_model(deployed=m_dA3a_deploy, trial_data=subjDataNoAmb.
                               B = 2000, level = 0.95,
                               prediction_intervals = FALSE, pi_draws = 10L,
                               parallel = TRUE, seed = 999, verbose = TRUE)
-
-m_dA3a_predict <- transform_dAnnoyMd(predict.glmmTMB.ordbeta(m_dA3a, newdata=stimDataNoAmb, type='response'))
-
-m_dA3a_cv <- cv::cv(m_dA3a, criterion=r2_1, k=10, seed=999)
 
 m_dA3a_dep_predict <- transform_dAnnoyMd(m_dA3a_deploy(stimDataNoAmb))
 
@@ -1314,8 +1314,6 @@ m_dA4d_boot <- boot_mean_model(deployed=m_dA4d_deploy, trial_data=subjDataNoAmb.
                                prediction_intervals = FALSE, pi_draws = 10L,
                                parallel = TRUE, seed = 999, verbose = TRUE)
 
-m_dA4d_predict <- transform_dAnnoyMd(predict.glmmTMB.ordbeta(m_dA4d, newdata=stimDataNoAmb, type='response'))
-
 m_dA4d_dep_predict <- transform_dAnnoyMd(m_dA4d_deploy(stimDataNoAmb))
 
 R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA4d_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
@@ -1486,10 +1484,6 @@ grid_pred <- insight::get_datagrid(x=subset(m_dA5b_d,
 m_dA5b_bt_pred <- predict(m_dA5b_boot, newdata = grid_pred,
                           model=m_dA5b_deploy, target = 'deployed')
 
-m_dA5b_predict <- transform_dAnnoyMd(predict.glmmTMB.ordbeta(m_dA5b, newdata=stimDataNoAmb, type='response'))
-
-m_dA5b_cv <- cv::cv(m_dA5b, criterion=r2_1, k=10, seed=999)
-
 m_dA5b_dep_predict <- transform_dAnnoyMd(m_dA5b_deploy(stimDataNoAmb))
 
 R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA5b_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
@@ -1560,7 +1554,7 @@ p1 <- ggplot(data=subset(m_dA5b_bt_pred[['predictions']], UASEvents==1)) +
              mapping=aes(x=LAELAF50diff, y= dAnnoyanceMedian,
                          colour=factor(AmbientEnvCore),
                          shape=factor(AmbientEnvCore)),    
-             size=1.5, alpha=0.4) +
+             size=1.5, alpha=0.5) +
   
   geom_line(mapping=aes(x=LAELAF50diff, y=estimate), colour='black', linewidth=1) +
   geom_ribbon(mapping=aes(x=LAELAF50diff, ymin=lower, ymax=upper), fill='black', alpha=0.2) +
@@ -1608,16 +1602,16 @@ p2 <- ggplot(data=m_dA5b_bt_pred[['predictions']]) +
   labs(x=expression(paste("UAS"~italic(L)[AE]~-~"amb."~italic(L)[AF50]*","~dB)),
        y="Median increase in annoyance")
 
-p1 | p2
+(p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right')
 
 if (saveplots){
   
   filename <- "DataMeld_dAnnoyMdn_PredMod_dLAEPred_Ob"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=10, height=4, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=9, height=4, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=10, height=4, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=9, height=4, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -1863,10 +1857,6 @@ grid_pred <- insight::get_datagrid(x=subset(m_dA6g_d,
 m_dA6g_bt_pred <- predict(m_dA6g_boot, newdata = grid_pred,
                           model=m_dA6g_deploy, target = 'deployed')
 
-m_dA6g_predict <- transform_dAnnoyMd(predict.glmmTMB.ordbeta(m_dA6g,
-                                                             newdata=stimDataNoAmb,
-                                                             type='response'))
-
 m_dA6g_dep_predict <- transform_dAnnoyMd(m_dA6g_deploy(stimDataNoAmb))
 
 R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA6g_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
@@ -1938,7 +1928,7 @@ p1 <- ggplot(data=subset(m_dA6g_bt_pred[['predictions']], UASEvents==1)) +
              mapping=aes(x=LAELAF50diff, y= dAnnoyanceMedian,
                          colour=factor(AmbientEnvCore),
                          shape=factor(AmbientEnvCore)),    
-             size=1.5, alpha=0.4) +
+             size=1.5, alpha=0.5) +
   
   geom_line(mapping=aes(x=LAELAF50diff, y=estimate), colour='black', linewidth=1) +
   geom_ribbon(mapping=aes(x=LAELAF50diff, ymin=lower, ymax=upper), fill='black', alpha=0.2) +
@@ -1986,16 +1976,16 @@ p2 <- ggplot(data=m_dA6g_bt_pred[['predictions']]) +
   labs(x=expression(paste("UAS"~italic(L)[AE]~-~"amb."~italic(L)[AF50]*","~dB)),
        y="Median increase in annoyance")
 
-p1 | p2
+(p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right')
 
 if (saveplots){
   
   filename <- "DataMeld_dAnnoyMdn_PredMod_dLAESQPred_Ob"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=10, height=4, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=9, height=4, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=10, height=4, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=9, height=4, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -2171,12 +2161,6 @@ grid_pred <- insight::get_datagrid(x=subset(m_dA7b_d,
 m_dA7b_bt_pred <- predict(m_dA7b_boot, newdata = grid_pred,
                           model=m_dA7b_deploy, target = 'deployed')
 
-m_dA7b_predict <- transform_dAnnoyMd(predict.glmmTMB.ordbeta(m_dA7b,
-                                                             newdata=stimDataNoAmb,
-                                                             type='response'))
-
-m_dA7b_cv <- cv::cv(m_dA7b, criterion=r2_1, k=10, seed=999)
-
 m_dA7b_dep_predict <- transform_dAnnoyMd(m_dA7b_deploy(stimDataNoAmb))
 
 R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA7b_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
@@ -2248,7 +2232,7 @@ p1 <- ggplot(data=subset(m_dA7b_bt_pred[['predictions']], UASEvents==1)) +
              mapping=aes(x=Detect0p5dBIntEx50MaxLR, y= dAnnoyanceMedian,
                          colour=factor(AmbientEnvCore),
                          shape=factor(AmbientEnvCore)),    
-             size=1.5, alpha=0.4) +
+             size=1.5, alpha=0.5) +
   
   geom_line(mapping=aes(x=Detect0p5dBIntEx50MaxLR, y=estimate), colour='black', linewidth=1) +
   geom_ribbon(mapping=aes(x=Detect0p5dBIntEx50MaxLR, ymin=lower, ymax=upper), fill='black', alpha=0.2) +
@@ -2296,16 +2280,16 @@ p2 <- ggplot(data=m_dA7b_bt_pred[['predictions']]) +
   labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s],",",~dB~re.~1)),
        y="Median increase in annoyance")
 
-p1 | p2
+(p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right')
 
 if (saveplots){
   
   filename <- "DataMeld_dAnnoyMdn_PredMod_DetPred_Ob"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=10, height=4, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=9, height=4, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=10, height=4, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=9, height=4, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -2703,10 +2687,6 @@ grid_pred <- insight::get_datagrid(x=subset(m_dA8j_d,
 m_dA8j_bt_pred <- predict(m_dA8j_boot, newdata = grid_pred,
                           model=m_dA8j_deploy, target = 'deployed')
 
-m_dA8j_predict <- transform_dAnnoyMd(predict.glmmTMB.ordbeta(m_dA8j, newdata=stimDataNoAmb, type='response'))
-
-m_dA8j_cv <- cv::cv(m_dA8j, criterion=r2_1, k=10, seed=999)
-
 m_dA8j_dep_predict <- transform_dAnnoyMd(m_dA8j_deploy(stimDataNoAmb))
 
 R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA8j_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
@@ -2766,6 +2746,113 @@ if (saveplots){
   ggsave(filename=paste(filename, ".pdf", sep=""), width=4, height=4.5, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
+
+```
+
+## Psychoacoustic annoyance
+
+### Initial prediction for establishing approximate parameters 
+
+
+```{r}
+
+pr1 <- build_predictor(N = "UASLoudISO105Ex", components = list(
+  S = list(type = "power", x = "UASSharpAurISO305Ex", start = c(w = 0.5, pow = 1),
+           lower=c(w=0, pow=0), upper=c(w=10, pow=1.5)),
+  M = list(type = "mixed_power", x = c("UASFluctECMA10Ex", "UASRoughECMA10Ex"),
+           theory = c(w = 2.18, pow = 0.4, mix = 0.6), fixed=c("mix"),
+           lower=c(w=0, pow=0), upper=c(w=10, pow=1.5)),
+  T = list(type = "power", x = "UASTonalAurAvg", theory = c(w = 6.41, pow = 0.52),
+           lower=c(w=0, pow=0), upper=c(w=10, pow=1.5)),
+  I = list(type = "power", x = "UASImpulsSHMAvg",
+           lower=c(w=0, pow=0), upper=c(w=10, pow=1.5))))
+pr1
+
+m_temp <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian", asymptotes = c(0, 10),
+                      predictor = pr1, linear = ~ I(log10(UASEvents) - 0.105917955) + Experiment,
+                      sigmoid = 'gompertz', h = 'identity')
+
+sigma2 <- m_temp$stats$SSE / m_temp$stats$n 
+
+```
+
+## 
+
+```{r}
+
+sc <- c(w_M = 1.1, pow_M = 0.2, mix_M = 0.2,
+        w_T = 3.2, pow_T = 0.2,
+        w_I = 1.1, pow_I = 0.5)
+
+k_vals <- c(0.25, 1, 4, 16)                 # lambda = mult * sigma2
+fits <- lapply(k_vals, function(k)
+  fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian", asymptotes = c(0, 10),
+              predictor = pr1, linear = ~ I(log10(UASEvents) - 0.105917955) + Experiment,
+              penalty = k * sigma2, penalty_scale = sc,
+              start = as.list(coef(m_temp)[m_temp$estimated]), verbose = FALSE))
+
+```
+
+```{r}
+
+all_fits <- c(list(m_temp), fits)
+tab <- sapply(all_fits, function(m) c(coef(m), SSE = m$stats$SSE, RMSE = m$stats$RMSE, R2 = m$stats$R2))
+out <- data.frame(parameter = rownames(tab),
+                  theory = unname(pr1$theory[rownames(tab)]),
+                  s = unname(sc[rownames(tab)]),
+                  round(tab, 3), row.names = NULL, check.names = FALSE)
+names(out)[-(1:3)] <- c("unpenalised", sprintf("x%g", k_vals))
+print(out, row.names = FALSE)
+# which parameters sit at a bound in each fit
+sapply(all_fits, function(m) paste(m$at_bound, collapse = ", "))
+
+```
+
+```{r}
+
+p <- coef(m_temp); comps <- c("S", "M", "T", "I")
+N <- m_temp$data$UASLoudISO105Ex[m_temp$rows]
+share <- sapply(comps, function(k) {
+  q <- p; q[paste0("w_", setdiff(comps, k))] <- 0               # keep only component k
+  (predict(m_temp, newdata = m_temp$data[m_temp$rows, ], params = q, type = "A") / N - 1)^2
+})
+summary(share / rowSums(share))
+
+```
+
+```{r}
+
+pr_b <- build_predictor(N = "UASLoudECMAPowAvg", components = list(
+  S = list(type = "power", x = "UASSharpAurISO305Ex",
+           upper = c(w = 10, pow = 2), lower = c(pow = 0.1)),
+  M = list(type = "mixed_power", x = c("UASFluctECMA10Ex", "UASRoughECMA10Ex"),
+           theory = c(w = 2.18, pow = 0.4, mix = 0.6),
+           upper = c(w = 10, pow = 2), lower = c(pow = 0.1), fixed=c("mix")),
+  T = list(type = "power", x = "UASTonalAwSHMInt05Ex",
+           theory = c(w = 6.41, pow = 0.52),
+           upper = c(w = 10, pow = 2), lower = c(pow = 0.1)),
+  I = list(type = "power", x = "UASImpulsSHMAvg",
+           upper = c(w = 10, pow = 2), lower = c(pow = 0.1))))
+
+m_temp <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
+                      asymptotes = c(0, 10),
+                     predictor = pr_b, h = "log", sigmoid = "gompertz",
+                     linear = ~ I(log10(UASEvents) - 0.105917955) + Experiment,
+                     default_bounds = list(z_intercept = c(-10, 10),
+                                           z_slope = c(0, 2), c = c(-5, 5)))
+
+sc <- c(w_M = 1.1, pow_M = 0.2, mix_M = 0.2,
+        w_T = 3.2, pow_T = 0.2,
+        w_I = 1.1, pow_I = 0.5)
+
+sigma2 <- m_temp$stats$SSE / m_temp$stats$n
+
+m_dA9_pa <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian", asymptotes = c(0, 10),
+                       predictor = pr_b, h = "log", sigmoid = "gompertz",
+                       linear = ~ I(log10(UASEvents) - 0.105917955) + Experiment,
+                       penalty = 0.25 * sigma2, penalty_scale = sc,
+                       default_bounds = list(z_intercept = c(-10, 10), z_slope = c(0, 2), c = c(-5, 5)))
+
 
 ```
 
@@ -2930,8 +3017,6 @@ m_dHA0a_bt_pred_3 <- predict(m_dHA0a_boot, newdata = grid_pred_3,
 m_dHA0a_bt_pred_4 <- predict(m_dHA0a_boot, newdata = grid_pred_4,
                            model=m_dHA0a_deploy, target = 'deployed')
 
-m_dHA0a_predict <- predict.glmmTMB.ordbeta(m_dHA0a, newdata=stimDataNoAmb, type='response')
-
 m_dHA0a_dep_predict <- m_dHA0a_deploy(stimDataNoAmb)
 
 R2means <- 1 - sum((stimDataNoAmb$dHighlyAnnoyedProp - m_dHA0a_dep_predict)^2)/sum((stimDataNoAmb$dHighlyAnnoyedProp -
@@ -3006,7 +3091,7 @@ p1 <- ggplot(data=m_dHA0a_bt_pred_1[['predictions']]) +
              mapping=aes(x=UASLAEMaxLR, y= dHighlyAnnoyedProp,
                          colour=AmbientEnvCore,
                          shape=AmbientEnvCore),    
-             size=1.5, alpha=0.4) +
+             size=1.5, alpha=0.5) +
   
   geom_line(mapping=aes(x=UASLAEMaxLR, y=estimate, colour=AmbientEnvCore),
             linewidth=1) +
@@ -3111,9 +3196,9 @@ p3 <- ggplot(data=subset(m_dHA0a_bt_pred_3[['predictions']])) +
                           fill=UASType), alpha=0.2) +
 
   
-  scale_colour_viridis_d(option='plasma', begin=0.2, end=0.8, direction=1,
+  scale_colour_viridis_d(option='rocket', begin=0.2, end=0.8, direction=1,
                          name="UAS type", guide=guide_legend(reverse=TRUE)) +
-  scale_fill_viridis_d(option='plasma', begin=0.2, end=0.8, direction=1,
+  scale_fill_viridis_d(option='rocket', begin=0.2, end=0.8, direction=1,
                      name="UAS type", guide=guide_legend(reverse=TRUE)) +
   scale_shape_manual(values=c(10, 11, 12),
                      guide=guide_legend(title="UAS type", reverse=TRUE)) +
@@ -3158,16 +3243,16 @@ p4 <- ggplot(data=m_dHA0a_bt_pred_4[['predictions']]) +
        y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
 
 
-p1 | p2 | p3 | p4
-
+((p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right'))  / ((p3 | p4) + plot_layout(guides = "collect") & theme(legend.position = 'right')) 
+ 
 if (saveplots){
   
   filename <- "DataMeld_dHiAnnoy_PredMod_BmarkPred_Ob"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=20, height=4, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=9, height=8, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=20, height=4, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=9, height=8, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -3282,8 +3367,6 @@ grid_pred <- insight::get_datagrid(x=subset(m_dHA1a_d,
 m_dHA1a_bt_pred <- predict(m_dHA1a_boot, newdata = grid_pred,
                            model=m_dHA1a_deploy, target = 'deployed')
 
-m_dHA1a_predict <- predict.glmmTMB.ordbeta(m_dHA1a, newdata=stimDataNoAmb, type='response')
-
 m_dHA1a_dep_predict <- m_dHA1a_deploy(stimDataNoAmb)
 
 R2means <- 1 - sum((stimDataNoAmb$dHighlyAnnoyedProp - m_dHA1a_dep_predict)^2)/sum((stimDataNoAmb$dHighlyAnnoyedProp -
@@ -3358,7 +3441,7 @@ p1 <- ggplot(data=subset(m_dHA1a_bt_pred[['predictions']], UASEvents==1)) +
              mapping=aes(x=UASLAEMaxLR, y= dHighlyAnnoyedProp,
                          colour=factor(AmbientEnvCore),
                          shape=factor(AmbientEnvCore)),    
-             size=1.5, alpha=0.4) +
+             size=1.5, alpha=0.5) +
   
   geom_line(mapping=aes(x=UASLAEMaxLR, y=estimate), colour='black', linewidth=1) +
   geom_ribbon(mapping=aes(x=UASLAEMaxLR, ymin=lower, ymax=upper), fill='black', alpha=0.2) +
@@ -3406,16 +3489,16 @@ p2 <- ggplot(data=m_dHA1a_bt_pred[['predictions']]) +
   labs(x=expression(paste("UAS"~italic(L)[AE]*","~dB)),
        y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
 
-p1 | p2
+(p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right')
 
 if (saveplots){
   
   filename <- "DataMeld_dHiAnnoy_PredMod_LAEPred_Ob"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=10, height=4, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=9, height=4, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=10, height=4, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=9, height=4, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -3680,8 +3763,6 @@ grid_pred <- insight::get_datagrid(x=subset(m_dHA2d_d,
 m_dHA2d_bt_pred <- predict(m_dHA2d_boot, newdata = grid_pred,
                            model=m_dHA2d_deploy, target = 'deployed')
 
-m_dHA2d_predict <- predict.glmmTMB.ordbeta(m_dHA2d, newdata=stimDataNoAmb, type='response')
-
 m_dHA2d_dep_predict <- m_dHA2d_deploy(stimDataNoAmb)
 
 R2means <- 1 - sum((stimDataNoAmb$dHighlyAnnoyedProp - m_dHA2d_dep_predict)^2)/sum((stimDataNoAmb$dHighlyAnnoyedProp -
@@ -3759,7 +3840,7 @@ p1 <- ggplot(data=subset(m_dHA2d_bt_pred[['predictions']], UASEvents==1)) +
              mapping=aes(x=UASLoudECMAPowAvg, y= dHighlyAnnoyedProp,
                          colour=factor(AmbientEnvCore),
                          shape=factor(AmbientEnvCore)),    
-             size=1.5, alpha=0.4) +
+             size=1.5, alpha=0.5) +
   
   scale_colour_viridis_d(option='magma', begin=0.2, end=0.8, direction=1,
                          name="Ambient env.", guide=guide_legend(reverse=TRUE)) +
@@ -3805,16 +3886,16 @@ p2 <- ggplot(data=m_dHA2d_bt_pred[['predictions']]) +
   labs(x=expression(paste("UAS"~italic(N)^"*"*","~sone[SHM])),
        y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
 
-p1 | p2
+(p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right')
 
 if (saveplots){
   
   filename <- "DataMeld_dHiAnnoy_PredMod_NSQPred_Ob"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=10, height=4, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=9, height=4, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=10, height=4, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=9, height=4, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -3938,8 +4019,6 @@ m_dHA3a_bt_pred_1 <- predict(m_dHA3a_boot, newdata = grid_pred_1,
 m_dHA3a_bt_pred_2 <- predict(m_dHA3a_boot, newdata = grid_pred_2,
                            model=m_dHA3a_deploy, target = 'deployed')
 
-m_dHA3a_predict <- predict.glmmTMB.ordbeta(m_dHA3a, newdata=stimDataNoAmb, type='response')
-
 m_dHA3a_dep_predict <- m_dHA3a_deploy(stimDataNoAmb)
 
 R2means <- 1 - sum((stimDataNoAmb$dHighlyAnnoyedProp - m_dHA3a_dep_predict)^2)/sum((stimDataNoAmb$dHighlyAnnoyedProp -
@@ -4017,7 +4096,7 @@ p1 <- ggplot(data=subset(m_dHA3a_bt_pred_1[['predictions']], UASEvents==1)) +
              mapping=aes(x=UASLAEMaxLR, y= dHighlyAnnoyedProp,
                          colour=factor(AmbientEnvCore),
                          shape=factor(AmbientEnvCore)),    
-             size=1.5, alpha=0.4) +
+             size=1.5, alpha=0.5) +
   
   scale_colour_viridis_d(option='magma', begin=0.2, end=0.8, direction=1,
                          name="Ambient env.", guide=guide_legend(reverse=TRUE)) +
@@ -4066,16 +4145,16 @@ p2 <- ggplot(data=m_dHA3a_bt_pred_2[['predictions']]) +
   labs(x=expression(paste("UAS"~italic(L)[AE]*","~dB)),
        y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
 
-p1 | p2
+(p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right')
 
 if (saveplots){
   
   filename <- "DataMeld_dHiAnnoy_PredMod_LAEEnvPred_Ob"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=10, height=4, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=9, height=4, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=10, height=4, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=9, height=4, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -4353,8 +4432,6 @@ m_dHA4d_bt_pred_1 <- predict(m_dHA4d_boot, newdata = grid_pred_1,
 m_dHA4d_bt_pred_2 <- predict(m_dHA4d_boot, newdata = grid_pred_2,
                            model=m_dHA4d_deploy, target = 'deployed')
 
-m_dHA4d_predict <- predict.glmmTMB.ordbeta(m_dHA4d, newdata=stimDataNoAmb, type='response')
-
 m_dHA4d_dep_predict <- m_dHA4d_deploy(stimDataNoAmb)
 
 R2means <- 1 - sum((stimDataNoAmb$dHighlyAnnoyedProp - m_dHA4d_dep_predict)^2)/sum((stimDataNoAmb$dHighlyAnnoyedProp -
@@ -4432,7 +4509,7 @@ p1 <- ggplot(data=subset(m_dHA4d_bt_pred_1[['predictions']], UASEvents==1)) +
              mapping=aes(x=UASLoudECMAPowAvg, y= dHighlyAnnoyedProp,
                          colour=factor(AmbientEnvCore),
                          shape=factor(AmbientEnvCore)),    
-             size=1.5, alpha=0.4) +
+             size=1.5, alpha=0.5) +
   
   scale_colour_viridis_d(option='magma', begin=0.2, end=0.8, direction=1,
                          name="Ambient env.", guide=guide_legend(reverse=TRUE)) +
@@ -4481,16 +4558,16 @@ p2 <- ggplot(data=m_dHA4d_bt_pred_2[['predictions']]) +
   labs(x=expression(paste("UAS"~italic(N)^"*"*","~sone[SHM])),
        y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
 
-p1 | p2
+(p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right')
 
 if (saveplots){
   
   filename <- "DataMeld_dHiAnnoy_PredMod_NSQEnvPred_Ob"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=10, height=4, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=9, height=4, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=10, height=4, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=9, height=4, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -4682,8 +4759,6 @@ m_dHA5e_bt_pred_1 <- predict(m_dHA5e_boot, newdata = grid_pred_1,
 m_dHA5e_bt_pred_2 <- predict(m_dHA5e_boot, newdata = grid_pred_2,
                            model=m_dHA5e_deploy, target = 'deployed')
 
-m_dHA5e_predict <- predict.glmmTMB.ordbeta(m_dHA5e, newdata=stimDataNoAmb, type='response')
-
 m_dHA5e_dep_predict <- m_dHA5e_deploy(stimDataNoAmb)
 
 R2means <- 1 - sum((stimDataNoAmb$dHighlyAnnoyedProp - m_dHA5e_dep_predict)^2)/sum((stimDataNoAmb$dHighlyAnnoyedProp -
@@ -4758,7 +4833,7 @@ p1 <- ggplot(data=subset(m_dHA5e_bt_pred_1[['predictions']], UASEvents==1)) +
              mapping=aes(x=UASLAEMaxLR, y= dHighlyAnnoyedProp,
                          colour=factor(AmbientEnvCore),
                          shape=factor(AmbientEnvCore)),    
-             size=1.5, alpha=0.4) +
+             size=1.5, alpha=0.5) +
     
   scale_colour_viridis_d(option='magma', begin=0.2, end=0.8, direction=1,
                          name="Ambient env.", guide=guide_legend(reverse=TRUE)) +
@@ -4815,16 +4890,16 @@ p2 <- ggplot(data=m_dHA5e_bt_pred_2[['predictions']]) +
   labs(x=expression(paste("UAS"~italic(L)[AE]*","~dB)),
        y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
 
-p1 | p2
+(p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right')
 
 if (saveplots){
   
   filename <- "DataMeld_dHiAnnoy_PredMod_LAEAmbLPred_Ob"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=10, height=4, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=9, height=4, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=10, height=4, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=9, height=4, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -5049,8 +5124,6 @@ grid_pred <- insight::get_datagrid(x=subset(m_dHA6b_d,
 m_dHA6b_bt_pred <- predict(m_dHA6b_boot, newdata = grid_pred,
                            model=m_dHA6b_deploy, target = 'deployed')
 
-m_dHA6b_predict <- predict.glmmTMB.ordbeta(m_dHA6b, newdata=stimDataNoAmb, type='response')
-
 m_dHA6b_dep_predict <- m_dHA6b_deploy(stimDataNoAmb)
 
 R2means <- 1 - sum((stimDataNoAmb$dHighlyAnnoyedProp - m_dHA6b_dep_predict)^2)/sum((stimDataNoAmb$dHighlyAnnoyedProp -
@@ -5128,7 +5201,7 @@ p1 <- ggplot(data=subset(m_dHA6b_bt_pred[['predictions']], UASEvents==1)) +
              mapping=aes(x=UASLoudECMAPowAvg, y= dHighlyAnnoyedProp,
                          colour=factor(AmbientEnvCore),
                          shape=factor(AmbientEnvCore)),    
-             size=1.5, alpha=0.4) +
+             size=1.5, alpha=0.5) +
   
   scale_colour_viridis_d(option='magma', begin=0.2, end=0.8, direction=1,
                          name="Ambient env.", guide=guide_legend(reverse=TRUE)) +
@@ -5174,16 +5247,16 @@ p2 <- ggplot(data=m_dHA6b_bt_pred[['predictions']]) +
   labs(x=expression(paste("UAS"~italic(N)^"*"*","~sone[SHM])),
        y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
 
-p1 | p2
+(p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right')
 
 if (saveplots){
   
   filename <- "DataMeld_dHiAnnoy_PredMod_NSQAmbLPred_Ob"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=10, height=4, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=9, height=4, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=10, height=4, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=9, height=4, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -5197,14 +5270,14 @@ if (saveplots){
 ```{r}
 
 m_dHA7a_f <- dHighlyAnnoyedProp ~ Detect0p5dBIntEx50MaxLR + I(log10(UASEvents) - 0.105917955) +
-  Experiment
+   AmbLAF10ExMaxLR + Experiment
 
 m_dHA7a_d <- stimDataNoAmb[, c(StimNum='StimNum',
                              all.vars(m_dHA7a_f)), drop=FALSE] |>
   dplyr::filter(!is.na(dHighlyAnnoyedProp))
 
 m_dHA7b_f <- dHighlyAnnoyedProp ~ Detect0p5dBIntEx50MaxLRScl*I(log10(UASEvents) - 0.105917955) +
-  Experiment
+  AmbLAF10ExMaxLR + Experiment
 
 m_dHA7b_d <- stimDataNoAmb[, c(StimNum='StimNum',
                              all.vars(m_dHA7b_f)), drop=FALSE] |>
@@ -5298,8 +5371,6 @@ grid_pred <- insight::get_datagrid(x=subset(m_dHA7a_d,
 m_dHA7a_bt_pred <- predict(m_dHA7a_boot, newdata = grid_pred,
                            model=m_dHA7a_deploy, target = 'deployed')
 
-m_dHA7a_predict <- predict.glmmTMB.ordbeta(m_dHA7a, newdata=stimDataNoAmb, type='response')
-
 m_dHA7a_dep_predict <- m_dHA7a_deploy(stimDataNoAmb)
 
 R2means <- 1 - sum((stimDataNoAmb$dHighlyAnnoyedProp - m_dHA7a_dep_predict)^2)/sum((stimDataNoAmb$dHighlyAnnoyedProp -
@@ -5374,7 +5445,7 @@ p1 <- ggplot(data=subset(m_dHA7a_bt_pred[['predictions']], UASEvents==1)) +
              mapping=aes(x=Detect0p5dBIntEx50MaxLR, y= dHighlyAnnoyedProp,
                          colour=factor(AmbientEnvCore),
                          shape=factor(AmbientEnvCore)),    
-             size=1.5, alpha=0.4) +
+             size=1.5, alpha=0.5) +
   
   geom_line(mapping=aes(x=Detect0p5dBIntEx50MaxLR, y=estimate), colour='black', linewidth=1) +
   geom_ribbon(mapping=aes(x=Detect0p5dBIntEx50MaxLR, ymin=lower, ymax=upper), fill='black', alpha=0.2) +
@@ -5423,16 +5494,16 @@ p2 <- ggplot(data=m_dHA7a_bt_pred[['predictions']]) +
   labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s],",",~dB~re.~1)),
        y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
 
-p1 | p2
+(p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right')
 
 if (saveplots){
   
   filename <- "DataMeld_dHiAnnoy_PredMod_DetPred_Ob"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=10, height=4, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=9, height=4, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=10, height=4, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=9, height=4, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -5494,6 +5565,8 @@ m_dHA8g_f <- dHighlyAnnoyedProp ~ UASLoudECMAPowAvg + AmbLAF10ExMaxLR + I(log10(
 m_dHA8g_d <- stimDataNoAmb[, c(StimNum='StimNum',
                              all.vars(m_dHA8g_f)), drop=FALSE] |>
   dplyr::filter(!is.na(dHighlyAnnoyedProp))
+
+m_dHA8h_f <- update(m_dHA8e_f, . ~ . - AmbLAF10ExMaxLR)
 
 ```
 
@@ -5564,6 +5637,15 @@ m_dHA8g_deploy <- deploy_mean_model(m_dHA8g,
                                    scaling_data = stimDataNoAmb,
                                    Experiment=0, coef_simplify=T, verbose=FALSE)
 
+m_dHA8h <- glmmTMB::glmmTMB(formula=m_dHA8h_f, dispformula= ~ Experiment,
+                          data=m_dHA8e_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dHA8h_deploy <- deploy_mean_model(m_dHA8h,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
 parameters::model_parameters(m_dHA8a, dispersion=TRUE)
 parameters::model_parameters(m_dHA8b, dispersion=TRUE)
 parameters::model_parameters(m_dHA8c, dispersion=TRUE)
@@ -5571,11 +5653,12 @@ parameters::model_parameters(m_dHA8d, dispersion=TRUE)
 parameters::model_parameters(m_dHA8e, dispersion=TRUE)
 parameters::model_parameters(m_dHA8f, dispersion=TRUE)
 parameters::model_parameters(m_dHA8g, dispersion=TRUE)
+parameters::model_parameters(m_dHA8h, dispersion=TRUE)
 
 performance::compare_performance(m_dHA1a, m_dHA2d, m_dHA3a, m_dHA4d, m_dHA5e,
                                  m_dHA6b, m_dHA7b,
                                  m_dHA8a, m_dHA8b, m_dHA8c, m_dHA8d,
-                                 m_dHA8e, m_dHA8f, m_dHA8g)
+                                 m_dHA8e, m_dHA8f, m_dHA8g, m_dHA8h)
 
 ```
 
@@ -5611,9 +5694,13 @@ cv_m_dHA8g <- cv_mean_model(m_dHA8g_deploy, k = k_fold, reps = cv_reps,
                            strata = 'Experiment', group = 'StimNum',
                            seed = 1, parallel = TRUE)
 
+cv_m_dHA8h <- cv_mean_model(m_dHA8h_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           seed = 1, parallel = TRUE)
+
 compare_mean_models(m_dHA8a=cv_m_dHA8a, m_dHA8b=cv_m_dHA8b, m_dHA8c=cv_m_dHA8c,
                     m_dHA8d=cv_m_dHA8d, m_dHA8e=cv_m_dHA8e, m_dHA8f=cv_m_dHA8f,
-                    m_dHA8g=cv_m_dHA8g)
+                    m_dHA8g=cv_m_dHA8g, m_dHA8h=cv_m_dHA8h)
 
 ```
 
@@ -5661,8 +5748,6 @@ grid_pred <- insight::get_datagrid(x=subset(m_dHA8e_d,
 
 m_dHA8e_bt_pred <- predict(m_dHA8e_boot, newdata = grid_pred,
                            model=m_dHA8e_deploy, target = 'deployed')
-
-m_dHA8e_predict <- predict.glmmTMB.ordbeta(m_dHA8e, newdata=stimDataNoAmb, type='response')
 
 m_dHA8e_dep_predict <- m_dHA8e_deploy(stimDataNoAmb)
 
@@ -5741,7 +5826,7 @@ p1 <- ggplot(data=subset(m_dHA8e_bt_pred[['predictions']], UASEvents==1)) +
              mapping=aes(x=UASLoudECMAPowAvg, y= dHighlyAnnoyedProp,
                          colour=factor(AmbientEnvCore),
                          shape=factor(AmbientEnvCore)),    
-             size=1.5, alpha=0.4) +
+             size=1.5, alpha=0.5) +
   
   scale_colour_viridis_d(option='magma', begin=0.2, end=0.8, direction=1,
                          name="Ambient env.", guide=guide_legend(reverse=TRUE)) +
@@ -5787,16 +5872,16 @@ p2 <- ggplot(data=m_dHA8e_bt_pred[['predictions']]) +
   labs(x=expression(paste("UAS"~italic(N)^"*"*","~sone[SHM])),
        y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
 
-p1 | p2
+(p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right')
 
 if (saveplots){
   
   filename <- "DataMeld_dHiAnnoy_PredMod_AllSQAmbLPred_Ob"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=10, height=4, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=9, height=4, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=10, height=4, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=9, height=4, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -5808,7 +5893,7 @@ if (saveplots){
 ```{r}
 
 if (savedata){
-  save.image(file.path(outDataPath, "refmap_listest1_2_analysis_ordbeta.RData"))
+  save.image(file.path(outDataPath, "refmap_listest1_2_analysis_models.RData"))
 }
 
 ```

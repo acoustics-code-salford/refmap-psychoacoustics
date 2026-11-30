@@ -10729,23 +10729,24 @@ if (savedata) {
 
 ```{r}
 
-m20formula <- dProbHA20k ~ TrialNumberStd + UASPsychAnnoyWillemsenScl
+m20formula <- dProbHA20k ~ TrialNumberStd + UASPsychAnnoyWillemsenScl +
+  AmbLAeqMaxLR
 
 m20Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                  all.vars(m20formula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
 m20bformula <- dProbHA20k ~ TrialNumberStd + UASPsychAnnoyWillemsenScl +
-  I(log10(UASEvents) - 0.16481)
+  AmbLAeqMaxLR + I(log10(UASEvents) - 0.16481)
 
 m20bData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                  all.vars(m20bformula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
-m20cformula <- dProbHA20k ~ TrialNumberStd +
+m20cformula <- dProbHA20k ~ TrialNumberStd + AmbLAeqMaxLR +
   UASPsychAnnoyWillemsenScl*I(log10(UASEvents) - 0.16481)
 
-m20dformula <- dProbHA20k ~ TrialNumberStd +
+m20dformula <- dProbHA20k ~ TrialNumberStd + AmbLAeqMaxLR +
   I(log2(UASPsychAnnoyWillemsen) - 5.70805)*I(log10(UASEvents) - 0.16481)
 
 m20dData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
@@ -10850,14 +10851,14 @@ compare_cv_results(list(m12=m12_cv, m13=m13_cv, m14i=m14i_cv, m15b=m15b_cv,
 
 m20d.resP <- residuals(m20d, type="pearson", plot.it=FALSE)
 
-used <- complete.cases(m20bData[all.vars(m20dformula)])
+used <- complete.cases(m20dData[all.vars(m20dformula)])
 
 arm::binnedplot(fitted(m20d), m20d.resP)
-arm::binnedplot(m20bData$UASPsychAnnoyWillemsenScl[used], residuals(m20d, type = "pearson"),
-                 xlab = "UASPsychAnnoyWillemsenScl")
-arm::binnedplot(m20bData$UASEvents[used], residuals(m20d, type = "pearson"),
+arm::binnedplot(m20dData$UASPsychAnnoyWillemsen[used], residuals(m20d, type = "pearson"),
+                 xlab = "UASPsychAnnoyWillemsen")
+arm::binnedplot(m20dData$UASEvents[used], residuals(m20d, type = "pearson"),
                  xlab = "UASEvents")
-arm::binnedplot(m20bData$TrialNumberStd[used], residuals(m20d, type = "pearson"),
+arm::binnedplot(m20dData$TrialNumberStd[used], residuals(m20d, type = "pearson"),
                  xlab = "TrialNumberStd")
 
 m20d.resM <- residuals(m20d, type="mahalanobis", plot.it=FALSE)
