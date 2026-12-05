@@ -5267,7 +5267,7 @@ if (savedata){
 
 Summary of results
 
-### With tonal loudness
+### With tonal and impulsive loudness
 
 #### Absolute variables
 
@@ -5304,11 +5304,11 @@ resAbs$Outcome <- factor(resAbs$Outcome, levels=c("Mean change in annoyance", "%
 pBar <- ggplot(resAbs) + geom_col(aes(fill=Outcome, y=Imp, x=Order), colour='grey35', linewidth=0,  width=0.75, show.legend=TRUE) +
   labs(x="Variable", y="Normalised conditional variable\npermutation importance") +
   theme(text = element_text(family = "serif"), panel.grid=element_line(color = rgb(235, 235, 235, 100, maxColorValue = 255), linewidth = 0.25, linetype = 2)) +
-  coord_flip(ylim=c(0, 1.3)) + scale_fill_manual(values=mycolours, labels=c(expression(paste(bar(Delta~A))), "%HA | HA' (amb.)")) +
+  coord_flip(ylim=c(0, 1.5)) + scale_fill_manual(values=mycolours, labels=c(expression(paste(bar(Delta~A))), "%HA | HA' (amb.)")) +
   scale_x_discrete(labels=unique(rev(resAbs$Variable))) +
   guides(fill=guide_legend(title='Outcome'))
 
-pBar + scale_y_continuous(breaks=seq(0, 1, by=0.5))
+pBar + scale_y_continuous(breaks=seq(0, 2, by=0.5))
 
 if (saveplots){
   
@@ -5333,7 +5333,7 @@ pBar <- ggplot(resAbs) + geom_col(aes(fill=Outcome, y=Imp, x=Order), colour='gre
   scale_x_discrete(labels=unique(rev(resAbs$Variable))) +
   guides(fill=guide_legend(title='Outcome', nrow=2, ncol=1))
 
-pBar + scale_y_continuous(breaks=seq(0, 1, by=0.5))
+pBar + scale_y_continuous(breaks=seq(0, 2, by=0.5))
 
 if (saveplots){
   
@@ -5383,7 +5383,7 @@ resAll$Outcome <- factor(resAll$Outcome, levels=c("Mean change in annoyance", "%
 pBar <- ggplot(resAll) + geom_col(aes(fill=Outcome, y=Imp, x=Order), colour='grey35', linewidth=0,  width=0.75, show.legend=TRUE) +
   labs(x="Variable", y="Normalised conditional variable permutation importance") +
   theme(text = element_text(family = "serif"), panel.grid=element_line(color = rgb(235, 235, 235, 100, maxColorValue = 255), linewidth = 0.25, linetype = 2), legend.position = "right") + coord_flip(ylim=c(-0.1, 1.1)) +
-  scale_fill_manual(values=mycolours) +
+  scale_fill_manual(values=mycolours, labels=c(expression(paste(bar(Delta~A))), "%HA | HA' (amb.)")) +
   scale_x_discrete(labels=unique(rev(resAll$Variable)))
 
 pBar + scale_y_continuous(breaks=seq(0, 1, by=0.5))
@@ -5402,7 +5402,7 @@ if (saveplots){
 
 ```
 
-### No tonal loudness
+### No tonal or impulsive loudness
 
 #### Absolute variables
 
@@ -5438,11 +5438,11 @@ resAbsNoTonImpLd$Outcome <- factor(resAbsNoTonImpLd$Outcome, levels=c("Mean chan
 # plot res as horizontal bar chart, with Imp as y axis, Variable as x axis, Outcome as fill, and Variable_sum as order, relabel x axis with Variable names
 pBar <- ggplot(resAbsNoTonImpLd) + geom_col(aes(fill=Outcome, y=Imp, x=Order), colour='grey35', linewidth=0,  width=0.75, show.legend=TRUE) +
   labs(x="Variable", y="Normalised conditional variable permutation importance") +
-  theme(text = element_text(family = "serif"), panel.grid=element_line(color = rgb(235, 235, 235, 100, maxColorValue = 255), linewidth = 0.25, linetype = 2), legend.position = "right") + coord_flip(ylim=c(0, 1.3)) +
-  scale_fill_manual(values=mycolours) +
+  theme(text = element_text(family = "serif"), panel.grid=element_line(color = rgb(235, 235, 235, 100, maxColorValue = 255), linewidth = 0.25, linetype = 2), legend.position = "right") + coord_flip(ylim=c(0, 1.5)) +
+  scale_fill_manual(values=mycolours, labels=c(expression(paste(bar(Delta~A))), "%HA | HA' (amb.)")) +
   scale_x_discrete(labels=unique(rev(resAbsNoTonImpLd$Variable)))
 
-pBar + scale_y_continuous(breaks=seq(0, 1, by=0.5))
+pBar + scale_y_continuous(breaks=seq(0, 2, by=0.5))
 
 if (saveplots){
   
@@ -5492,7 +5492,7 @@ resAllNoTonImpLd$Outcome <- factor(resAllNoTonImpLd$Outcome, levels=c("Mean chan
 pBar <- ggplot(resAllNoTonImpLd) + geom_col(aes(fill=Outcome, y=Imp, x=Order), colour='grey35', linewidth=0,  width=0.75, show.legend=TRUE) +
   labs(x="Variable", y="Normalised conditional variable permutation importance") + theme(text = element_text(family = "serif"), panel.grid=element_line(color = rgb(235, 235, 235, 100, maxColorValue = 255), linewidth = 0.25, linetype = 2), legend.position = "right") +
   coord_flip(ylim=c(-0.1, 1.1)) +
-  scale_fill_manual(values=mycolours) +
+  scale_fill_manual(values=mycolours, labels=c(expression(paste(bar(Delta~A))), "%HA | HA' (amb.)")) +
   scale_x_discrete(labels=unique(rev(resAllNoTonImpLd$Variable)))
 
 pBar + scale_y_continuous(breaks=seq(0, 1, by=0.5))

@@ -4,13 +4,32 @@ require(brms)
 require(glmmTMB)
 
 # =============================================================================
-# deploy_mean_model.R  (v17)
+# deploy_mean_model.R  (v18)
 #
 # A model-type-agnostic "deployment" toolkit that extracts the FIXED-EFFECTS
 # MEAN STRUCTURE of a fitted model (glmtoolbox::glmgee, glmmTMB, or brms) and
 # turns it into a standalone R function of the predictor variables.
 #
-# CHANGE LOG vs v16 (this version):
+# CHANGE LOG vs v17 (this version):
+#   - NEW: non-linear least-squares mean models (class nl_mean_model, from
+#     nl_mean_model.R v6): deploy_mean_model.nl_mean_model(). Source nl_mean_model.R
+#     first. E[y] = lower + (upper - lower) * G(z) (logistic, Gompertz or Richards),
+#     z = z_intercept + z_slope * h(A) + linear terms. The deployed function calls
+#     predict.nl_mean_model() with the constants applied (a factor at 0 ->
+#     average_over; a factor at a level or a numeric linear-term variable at a
+#     value -> substituted into newdata); constants for columns used inside the
+#     predictor A, and centred_vars / stdised_vars / scaling_data / scaling_values /
+#     fit_data, are not supported (error). The printed equation uses L = -z (all
+#     coefficients of z sign-reversed), with the fitted parameters substituted
+#     into the predictor expression. coef_simplify applies to every constant
+#     (z parameters, linear coefficients, predictor parameters, nu; not the
+#     asymptotes) with the aggregate check on the E scale; the new on_imprecise
+#     argument ("drop" = warn and leave at 0, "decimal" = show as scientific
+#     decimals) says what happens to constants no ratio within max_denominator
+#     can reproduce. Checks: no-constants reproduction of $fitted, end-to-end vs
+#     predict(), printed equation vs predict(), batch independence.
+#
+# CHANGE LOG vs v16:
 #   - FIXED a correctness flaw for formulas containing a summary of the data
 #     inside a term, e.g. I(log10(x) - log10(mean(x))). The deployed function
 #     re-ran model.frame() on the data it was given, so mean(x) was silently
@@ -372,7 +391,8 @@ require(glmmTMB)
 #     moved there as of a recent lme4 release, per the deprecation warning
 #     you saw), falling back to lme4::nobars(), then a regex strip.
 #
-# Supported classes: glmgee (glmtoolbox), glmmTMB, brmsfit (brms)
+# Supported classes: glm (stats), glmgee (glmtoolbox), glmmTMB, brmsfit (brms),
+# nl_mean_model (nl_mean_model.R v6+).
 # =============================================================================
 
 # ---- Generic ----------------------------------------------------------
@@ -395,7 +415,7 @@ deploy_mean_model <- function(model, ...,
 
 deploy_mean_model.default <- function(model, ...) {
   stop(sprintf(
-    "deploy_mean_model() does not support objects of class '%s'. Supported: glm, glmgee, glmmTMB, brmsfit.",
+    "deploy_mean_model() does not support objects of class '%s'. Supported: glm, glmgee, glmmTMB, brmsfit, nl_mean_model.",
     paste(class(model), collapse = "/")
   ))
 }
@@ -2956,56 +2976,443 @@ deployed_scaling <- function(x) {
 }
 
 # =============================================================================
-# NOTES / VERIFICATION STATUS (2026-07-28, v7 — fixes the phi_Intercept
-# error on the ordered-beta brms model with a phi ~ AmbientEnv submodel):
+# Non-linear mean models: nl_mean_model objects (nl_mean_model.R v6)
 #
-# 0. The dpar-filtering fix relies on model$formula$pforms (a brmsformula
-#    object's list of additional distributional-parameter formulas, e.g.
-#    $pforms$phi for "phi ~ AmbientEnv") to know exactly which coefficient-
-#    name prefixes to exclude. I have not verified this structure by
-#    execution — if it's wrong or missing, the code falls back to a
-#    heuristic list of common brms dpar names (sigma, phi, zi, hu, shape,
-#    nu, xi, kappa, disc, bs, ndt, bias, alpha, beta, quantile) matched as
-#    coefficient-name prefixes, with a warning telling you it did so. Given
-#    your model has "kappa" and "xi" as further distributional parameters
-#    too (per the summary() output), but those don't appear to enter fixef()
-#    as prefixed *coefficients* (they're plain scalar parameters without
-#    their own formula in your model), this shouldn't be an issue here —
-#    but worth checking the printed equation only contains mu-relevant terms
-#    once you re-run this.
+#   E[y] = lower + (upper - lower) * G(z),  z = z_intercept + z_slope * h(A) + linear terms
 #
-# 1. glmgee: extraction verified against glmtoolbox source, as before.
+# deploy_mean_model(<nl_mean_model>, <constants>, ...) returns a function of the raw
+# predictor columns, E[y] from predict.nl_mean_model() with the constants applied
+# (a factor at 0 -> average_over; a factor at a level, or a numeric linear-term
+# variable at a value -> substituted into newdata), and a printed equation with the
+# fitted values substituted. nl_mean_model.R must be sourced (this code uses its
+# .nl_predictor(), .nl_sigmoid(), .nl_check_average() and predict method).
 #
-# 2. Your last run showed two symptoms of the SAME cause: glmgee's internal
-#    na.omit dropped 78 rows (3948 raw rows -> 3870 fitted rows). The
-#    recovered raw data (3948 rows) therefore didn't row-align with
-#    model$fitted.values (3870), AND contained NA rows that turned every
-#    downstream numeric comparison into NA (not an error, but not a real
-#    number either) — which is exactly why the cross-check warned even with
-#    coef_simplify=FALSE, and why the simplification loop's if(...) choked
-#    on "missing value where TRUE/FALSE needed".
-#      FIX (a): the fitted-value self-check now uses the model's own stored
-#        fit frame (model$model for glmgee / model.frame(model) for glmmTMB
-#        / model$data for brms) directly with stats::model.matrix() — this
-#        is exactly the post-na.omit, already-transformed frame the package
-#        itself used, so it is guaranteed row-aligned with fitted values and
-#        needs no raw columns at all.
-#      FIX (b): the internal cross-check and coef_simplify's validation data
-#        are now filtered to complete cases (stats::complete.cases()) over
-#        the required raw variables before comparison, so NA rows no longer
-#        propagate into the tolerance check.
-#      FIX (c): the simplification loop now treats an NA deviation as a
-#        reason to stop and warn, rather than crashing on if(NA).
-#    None of this has been executed by me — please re-run and confirm the
-#    fitted-value check now reports ok=TRUE with a sensible max|dev| for
-#    both m1 and m2, and that coef_simplify=TRUE completes for m1.
-#
-# 3. stats::fitted() (glmmTMB) / brms::fitted() (brmsfit) are still not
-#    verified by execution on my end.
-#
-# 4. Everything else from the v3 NOTES (raw-data recovery via model$call$data
-#    assuming the original data object is unmodified in its environment;
-#    contrasts assumed to be default treatment contrasts; multi-variable
-#    I() expressions not supported; Rscript unavailable in this sandbox so
-#    nothing has been executed end-to-end) still applies.
+# Arguments that do not apply to this model type (centred_vars, stdised_vars,
+# scaling_data, scaling_values, fit_data) stop with an error. Constants may be
+# given for the variables of the linear terms only, not for columns used inside
+# the predictor A. on_imprecise (coef_simplify = TRUE only): "drop" (default)
+# warns about, and leaves at 0, parameters that no whole-number ratio within
+# max_denominator reproduces to coef_tolerance; "decimal" prints those parameters
+# as decimals in scientific notation instead.
+# =============================================================================
+
+.nl_not_applicable <- c("centred_vars", "stdised_vars", "scaling_data", "scaling_values", "fit_data",
+                        "point_estimate")
+
+deploy_mean_model.nl_mean_model <- function(model, ...,
+                                            coef_simplify = FALSE,
+                                            tolerance = 0.001,
+                                            tolerance_type = c("relative", "absolute"),
+                                            max_denominator = 2000,
+                                            coef_tolerance = 0.001,
+                                            on_imprecise = c("drop", "decimal"),
+                                            validation_data = NULL,
+                                            verbose = TRUE) {
+  tolerance_type <- match.arg(tolerance_type)
+  on_imprecise <- match.arg(on_imprecise)
+  constants <- list(...)
+  if (length(constants) > 0 && (is.null(names(constants)) || any(names(constants) == ""))) {
+    stop("Constants must be named, e.g. Group = 0.", call. = FALSE)
+  }
+  not_app <- intersect(names(constants), .nl_not_applicable)
+  if (length(not_app) > 0) {
+    stop(sprintf(paste0("Argument(s) %s do not apply to nl_mean_model objects (there is no centring or scaling of ",
+                        "the predictors to undo, and the model's own data are used for checks; use validation_data ",
+                        "to check on other data)."), paste(not_app, collapse = ", ")), call. = FALSE)
+  }
+  f <- .deploy_nl(model, constants, coef_simplify = coef_simplify, tolerance = tolerance,
+                  tolerance_type = tolerance_type, max_denominator = max_denominator,
+                  coef_tolerance = coef_tolerance, on_imprecise = on_imprecise,
+                  validation_data = validation_data)
+  attr(f, "model") <- model
+  attr(f, "deploy_args") <- list(
+    constants = constants,
+    coef_simplify = coef_simplify, tolerance = tolerance,
+    tolerance_type = tolerance_type, max_denominator = max_denominator,
+    coef_tolerance = coef_tolerance, on_imprecise = on_imprecise,
+    validation_data = validation_data, verbose = verbose)
+  if (verbose) print(f)
+  f
+}
+
+# Replaces the parameter symbols in an expression by the given values
+# (numbers or calls); function names and everything else are left alone.
+.nl_subst <- function(e, vals) {
+  if (is.name(e)) {
+    nm <- as.character(e)
+    return(if (nzchar(nm) && nm %in% names(vals)) vals[[nm]] else e)
+  }
+  if (is.call(e)) {
+    for (i in seq_along(e)[-1]) e[[i]] <- .nl_subst(e[[i]], vals)
+    return(e)
+  }
+  e
+}
+
+# Rational simplification of the constants of an nl deployment. theta: named
+# numeric vector of every simplifiable constant; eval_E(values) gives E[y] on the
+# validation rows for a vector of values; original_E is the model's own E on those rows.
+# Same rules as .simplify_reduced(): one denominator bound for all constants,
+# raised until the aggregate E-scale deviation is within tolerance, no non-zero
+# constant becomes 0 and every constant is within coef_tolerance of its own value.
+# on_imprecise = "decimal": constants that no ratio within max_denominator can
+# reproduce to coef_tolerance are kept as decimals (signif digits chosen from
+# coef_tolerance) and excluded from the ratio search.
+.nl_simplify <- function(theta, eval_E, original_E, tolerance, tolerance_type, max_denominator,
+                         coef_tolerance, on_imprecise) {
+  n <- length(theta)
+  labs <- names(theta)
+  dec_digits <- max(4L, as.integer(ceiling(-log10(coef_tolerance))) + 1L)
+  rel_err <- function(a, b) if (b == 0) 0 else abs(a - b) / abs(b)
+  at_max <- lapply(unname(theta), .rational_approx, max_denominator)
+  unrep <- vapply(seq_len(n), function(i) {
+    theta[[i]] != 0 && (at_max[[i]]$num == 0 || rel_err(at_max[[i]]$value, theta[[i]]) > coef_tolerance)
+  }, logical(1))
+  use_dec <- if (identical(on_imprecise, "decimal")) unrep else rep(FALSE, n)
+  dec_val <- signif(unname(theta), dec_digits)
+  
+  denom_bound <- 1L
+  repeat {
+    denom_bound <- denom_bound + 1L
+    ap <- lapply(unname(theta), .rational_approx, denom_bound)
+    val <- vapply(seq_len(n), function(i) if (use_dec[i]) dec_val[[i]] else ap[[i]]$value, numeric(1))
+    e_app <- tryCatch(eval_E(val), error = function(e) rep(NA_real_, length(original_E)))
+    deviation <- if (length(e_app) != length(original_E) || any(!is.finite(e_app))) {
+      Inf
+    } else if (tolerance_type == "relative") {
+      max(abs((e_app - original_E) / pmax(abs(original_E), 1e-8)))
+    } else {
+      max(abs(e_app - original_E))
+    }
+    zeroed <- vapply(seq_len(n), function(i) !use_dec[i] && theta[[i]] != 0 && ap[[i]]$num == 0, logical(1))
+    rerr <- vapply(seq_len(n), function(i) {
+      rel_err(if (use_dec[i]) dec_val[[i]] else ap[[i]]$value, theta[[i]])
+    }, numeric(1))
+    imprecise <- rerr > coef_tolerance
+    if ((deviation <= tolerance && !any(zeroed) && !any(imprecise)) || denom_bound >= max_denominator) break
+  }
+  
+  if (any(zeroed)) {
+    warning(sprintf(paste0("Reached max_denominator = %d while %d originally-nonzero constant(s) still round to exactly 0: %s. ",
+                           "No nonzero whole-number ratio within the allowed denominator reproduces them, so they are left at 0 ",
+                           "(effectively DROPPED from the deployed equation). Increase max_denominator, or use ",
+                           "on_imprecise = \"decimal\" to keep them as decimals."),
+                    max_denominator, sum(zeroed), paste(labs[zeroed], collapse = ", ")), call. = FALSE)
+  }
+  if (any(imprecise & !zeroed)) {
+    warning(sprintf(paste0("Reached max_denominator = %d with %d constant(s) still more than %.3g%% relative error from their ",
+                           "original value: %s. Increase max_denominator, raise coef_tolerance, or use on_imprecise = \"decimal\"."),
+                    max_denominator, sum(imprecise & !zeroed), coef_tolerance * 100,
+                    paste(labs[imprecise & !zeroed], collapse = ", ")), call. = FALSE)
+  }
+  if (!is.finite(deviation) || deviation > tolerance) {
+    warning(sprintf("Simplification did not reach the aggregate tolerance %.4g within max_denominator = %d; achieved deviation = %.4g.",
+                    tolerance, max_denominator, deviation), call. = FALSE)
+  }
+  list(value = val,
+       num = vapply(ap, function(a) as.numeric(a$num), numeric(1)),
+       den = vapply(ap, function(a) as.numeric(a$den), numeric(1)),
+       is_ratio = !use_dec, deviation = deviation, denom_bound = denom_bound,
+       max_coef_rel_err = max(rerr), zeroed = labs[zeroed], imprecise = labs[imprecise & !zeroed],
+       decimal = labs[use_dec], dec_digits = dec_digits)
+}
+
+.deploy_nl <- function(model, constants, coef_simplify, tolerance, tolerance_type, max_denominator,
+                       coef_tolerance, on_imprecise, validation_data) {
+  if (!all(vapply(c(".nl_predictor", ".nl_sigmoid", ".nl_check_average"), exists, logical(1), mode = "function"))) {
+    stop("Source nl_mean_model.R (v6) before deploying an nl_mean_model.", call. = FALSE)
+  }
+  spec <- model$spec
+  if (is.null(spec) || !all(c("sigmoid", "h", "asymptotes", "params", "predictor", "lin_info", "vars") %in% names(spec)) ||
+      is.null(model$coefficients) || is.null(model$rows) || !is.data.frame(model$data)) {
+    stop(paste0("This object does not have the structure of an nl_mean_model.R v6 fit (needs $spec with sigmoid, h, ",
+                "asymptotes, params, predictor, lin_info and vars; and $coefficients, $rows, $data). Refit it with the ",
+                "current fit_nl_mean()."), call. = FALSE)
+  }
+  cf <- model$coefficients
+  li <- spec$lin_info
+  richards <- identical(spec$sigmoid, "richards")
+  a_vars <- spec$vars
+  lin_vars <- if (is.null(li)) character(0) else all.vars(li$terms)
+  
+  # ---- constants: only variables of the linear terms ----
+  if (length(constants) > 0) {
+    in_a <- intersect(names(constants), a_vars)
+    if (length(in_a) > 0) {
+      stop(sprintf(paste0("Constant(s) given for %s, which the predictor A uses: fixing predictor columns is not supported. ",
+                          "Constants can be given for the variables of the linear terms (%s)."),
+                   paste(in_a, collapse = ", "), if (length(lin_vars)) paste(lin_vars, collapse = ", ") else "none: the model has none"),
+           call. = FALSE)
+    }
+    unknown <- setdiff(names(constants), lin_vars)
+    if (length(unknown) > 0) {
+      stop(sprintf("Unknown variable(s) in the constants: %s. Variables of the linear terms: %s.",
+                   paste(unknown, collapse = ", "), if (length(lin_vars)) paste(lin_vars, collapse = ", ") else "none"),
+           call. = FALSE)
+    }
+  }
+  avg_vars <- character(0); level_consts <- list(); num_consts <- list()
+  for (v in names(constants)) {
+    val <- constants[[v]]
+    if (length(val) != 1L || is.na(val)) stop(sprintf("The constant for '%s' must be a single non-missing value.", v), call. = FALSE)
+    lv <- li$xlevels[[v]]
+    if (!is.null(lv)) {
+      if (as.character(val) %in% lv) {
+        level_consts[[v]] <- as.character(val)
+      } else if (is.numeric(val) && val == 0) {
+        avg_vars <- c(avg_vars, v)
+      } else {
+        stop(sprintf(paste0("Constant %s for factor '%s' is neither one of its levels (%s) nor 0 (all contrast columns zero: the ",
+                            "average over the levels for sum-to-zero contrasts). Other contrast codes are not supported for ",
+                            "nl_mean_model objects."), format(val), v, paste(lv, collapse = ", ")), call. = FALSE)
+      }
+    } else {
+      if (!(is.numeric(val) && is.finite(val))) stop(sprintf("The constant for numeric variable '%s' must be a finite number.", v), call. = FALSE)
+      num_consts[[v]] <- as.numeric(val)
+    }
+  }
+  if (length(avg_vars) > 0) .nl_check_average(li, avg_vars)   # warns for non-sum-to-zero contrasts
+  
+  free_lin <- setdiff(lin_vars, names(constants))
+  required_inputs <- unique(c(a_vars, free_lin))
+  
+  # ---- the deployed function: predict.nl_mean_model() with the constants applied ----
+  quiet_avg <- function(expr) withCallingHandlers(expr, warning = function(w) {
+    if (startsWith(conditionMessage(w), "average_over:")) invokeRestart("muffleWarning")
+  })
+  make_predict <- function(lvc, nmc, avg) {
+    function(newdata) {
+      d <- as.data.frame(newdata)
+      for (v in names(lvc)) d[[v]] <- factor(rep(lvc[[v]], nrow(d)), levels = li$xlevels[[v]])
+      for (v in names(nmc)) d[[v]] <- rep(nmc[[v]], nrow(d))
+      as.numeric(quiet_avg(stats::predict(model, newdata = d, average_over = if (length(avg)) avg else NULL,
+                                          type = "response")))
+    }
+  }
+  raw_predict <- make_predict(level_consts, num_consts, avg_vars)
+  predict_fn <- function(newdata) {
+    stopifnot(is.data.frame(newdata))
+    missing_vars <- setdiff(required_inputs, names(newdata))
+    if (length(missing_vars) > 0) {
+      stop(sprintf("newdata is missing required column(s): %s", paste(missing_vars, collapse = ", ")))
+    }
+    data.frame(estimate = raw_predict(newdata), row.names = rownames(newdata))
+  }
+  
+  # ---- data for the checks ----
+  d_all <- model$data[model$rows, , drop = FALSE]
+  d_val <- if (!is.null(validation_data)) as.data.frame(validation_data) else d_all
+  miss <- setdiff(required_inputs, names(d_val))
+  if (length(miss) > 0) stop(sprintf("validation_data is missing required column(s): %s", paste(miss, collapse = ", ")), call. = FALSE)
+  d_val <- .complete_cases_for(d_val, required_inputs)
+  if (nrow(d_val) < 2L) stop("Fewer than 2 complete rows are available for the checks.", call. = FALSE)
+  dev_stats <- function(a, b) list(ok = TRUE, n = length(a), max_abs_dev = max(abs(a - b)),
+                                   max_rel_dev = max(abs(a - b) / pmax(abs(b), 1e-8)), rmse = sqrt(mean((a - b)^2)))
+  
+  # (1) no constants: the same machinery must reproduce the model's own fitted values
+  fit_check <- tryCatch(dev_stats(make_predict(list(), list(), character(0))(d_all), as.numeric(model$fitted)),
+                        error = function(e) list(ok = FALSE, reason = conditionMessage(e)))
+  # (2) end to end: the deployed function on the required inputs only vs predict() on the full data
+  d_ref <- d_val
+  for (v in names(level_consts)) d_ref[[v]] <- factor(rep(level_consts[[v]], nrow(d_ref)), levels = li$xlevels[[v]])
+  for (v in names(num_consts)) d_ref[[v]] <- rep(num_consts[[v]], nrow(d_ref))
+  ref <- as.numeric(quiet_avg(stats::predict(model, newdata = d_ref, average_over = if (length(avg_vars)) avg_vars else NULL,
+                                             type = "response")))
+  path_check <- tryCatch(dev_stats(predict_fn(d_val[, required_inputs, drop = FALSE])[["estimate"]], ref),
+                         error = function(e) list(ok = FALSE, reason = conditionMessage(e)))
+  # (3) batch independence
+  batch_check <- .validate_batch_independence(function(d) predict_fn(d)[["estimate"]], required_inputs,
+                                              pools = list(validation_data, d_all, model$data))
+  
+  # ---- the equation: constants of the linear terms reduced, then everything as one flat vector ----
+  lin_terms <- list(); z0 <- cf[["z_intercept"]]
+  if (!is.null(li)) {
+    lin_coefs <- c("(Intercept)" = unname(cf[["z_intercept"]]),
+                   stats::setNames(unname(cf[paste0("c_", li$columns)]), li$columns))
+    cmap <- .build_column_map(li$terms, names(lin_coefs), model$data, contrasts = li$contrasts, xlevels = li$xlevels)
+    red <- .reduce_columns(lin_coefs, cmap, constants, model$data)
+    z0 <- red$beta0; lin_terms <- red$terms
+  }
+  term_labels <- vapply(lin_terms, function(t) paste(vapply(t$pieces, .format_piece_display, character(1)), collapse = "*"), character(1))
+  n_lin <- length(lin_terms)
+  theta0 <- c(z_intercept = z0, z_slope = cf[["z_slope"]],
+              if (richards) c(nu = cf[["nu"]]),
+              stats::setNames(vapply(lin_terms, `[[`, numeric(1), "coef"), if (n_lin) paste0("linear: ", term_labels) else character(0)),
+              stats::setNames(unname(cf[spec$params]), spec$params))
+  i_nu <- if (richards) 3L else NA_integer_
+  i_lin <- if (n_lin) (3L + richards) + seq_len(n_lin) - 1L else integer(0)
+  i_par <- (3L + richards + n_lin) + seq_along(spec$params) - 1L
+  unpack <- function(th) {
+    terms <- lin_terms
+    for (j in seq_len(n_lin)) terms[[j]]$coef <- th[[i_lin[j]]]
+    list(z0 = th[[1L]], slope = th[[2L]], nu = if (richards) th[[i_nu]] else NULL, terms = terms,
+         params = stats::setNames(th[i_par], spec$params))
+  }
+  eval_E <- function(th, d) {
+    P <- unpack(th)
+    A <- .nl_predictor(P$params, d, spec)
+    z <- .eval_reduced_mu(P$z0, P$terms, d, "identity", identity) + P$slope * (if (spec$h == "log") log(A) else A)
+    spec$asymptotes[1] + diff(spec$asymptotes) * .nl_sigmoid(z, spec$sigmoid, P$nu)
+  }
+  
+  S <- NULL
+  if (coef_simplify) {
+    S <- .nl_simplify(theta0, function(v) eval_E(v, d_val), ref, tolerance, tolerance_type, max_denominator,
+                      coef_tolerance, on_imprecise)
+    disp_val <- S$value; is_ratio <- S$is_ratio
+  } else {
+    disp_val <- signif(unname(theta0), 6); is_ratio <- rep(FALSE, length(theta0))
+  }
+  eq_check <- tryCatch(dev_stats(eval_E(disp_val, d_val), ref), error = function(e) list(ok = FALSE, reason = conditionMessage(e)))
+  
+  fmt_c <- function(i, sg = 1) {
+    v <- sg * disp_val[[i]]
+    if (!is.null(S) && is_ratio[i]) {
+      .format_coef_display(v, sg * S$num[[i]], S$den[[i]])
+    } else if (!is.null(S)) {
+      format(signif(v, S$dec_digits), scientific = TRUE, trim = TRUE)
+    } else {
+      as.character(v)
+    }
+  }
+  num_expr <- function(i) {
+    v <- disp_val[[i]]
+    if (!is.null(S) && is_ratio[i]) {
+      n_ <- S$num[[i]]; d_ <- S$den[[i]]
+      if (d_ == 1) { if (n_ < 0) call("(", n_) else n_ } else call("(", call("/", n_, d_))
+    } else if (v < 0) call("(", v) else v
+  }
+  
+  sg <- -1   # L = -z: every coefficient of z is displayed with its sign reversed
+  l_parts <- c(fmt_c(1L, sg),
+               paste0(fmt_c(2L, sg), "*", if (spec$h == "log") "log(A)" else "A"),
+               vapply(seq_len(n_lin), function(j) {
+                 paste0(fmt_c(i_lin[j], sg), "*", paste(vapply(lin_terms[[j]]$pieces, .format_piece_display, character(1)), collapse = "*"))
+               }, character(1)))
+  L_txt <- gsub("\\+ -", "- ", paste(l_parts, collapse = " + "))
+  fnum <- function(x) format(x, digits = 10, trim = TRUE)
+  lo <- spec$asymptotes[1]; wd <- diff(spec$asymptotes)
+  nu_txt <- if (richards) fmt_c(i_nu, 1) else NULL
+  E_txt <- switch(spec$sigmoid,
+                  logistic = if (lo == 0) sprintf("%s / (1 + exp(L))", fnum(wd)) else sprintf("%s + %s / (1 + exp(L))", fnum(lo), fnum(wd)),
+                  gompertz = if (lo == 0) sprintf("%s * exp(-exp(L))", fnum(wd)) else sprintf("%s + %s * exp(-exp(L))", fnum(lo), fnum(wd)),
+                  richards = {
+                    g <- sprintf("(1 + %s * exp(L))^(-1/%s)", nu_txt, nu_txt)
+                    if (lo == 0) sprintf("%s * %s", fnum(wd), g) else sprintf("%s + %s * %s", fnum(lo), fnum(wd), g)
+                  })
+  if (inherits(spec$predictor, "formula")) {
+    vals <- stats::setNames(lapply(i_par, num_expr), spec$params)
+    A_txt <- paste(trimws(deparse(.nl_subst(spec$predictor[[2]], vals), width.cutoff = 500L)), collapse = " ")
+    A_lines <- sprintf("  A = %s", A_txt)
+  } else {
+    A_lines <- c(sprintf("  A = predictor(p, d), a user function of the parameters p (%s) and the data d:",
+                         paste(sprintf("%s = %s", spec$params, vapply(i_par, fmt_c, character(1))), collapse = ", ")),
+                 paste0("    ", deparse(spec$predictor)))
+  }
+  eq_lines <- c(sprintf("E[y] = %s     [%s sigmoid, asymptotes %s and %s]", E_txt, spec$sigmoid, fnum(lo), fnum(lo + wd)),
+                sprintf("  L = %s     [L = -z: the coefficients of z are shown with reversed signs]", L_txt),
+                A_lines)
+  ext <- if (inherits(spec$predictor, "formula")) setdiff(all.vars(spec$predictor), c(spec$params, names(model$data))) else character(0)
+  
+  f <- predict_fn
+  attr(f, "link") <- paste0("nl:", spec$sigmoid)
+  attr(f, "constants") <- constants
+  attr(f, "free_vars") <- required_inputs
+  attr(f, "equation") <- paste(eq_lines, collapse = "\n")
+  attr(f, "coefficients") <- stats::setNames(disp_val, names(theta0))
+  attr(f, "fitted_validation") <- fit_check
+  attr(f, "path_check") <- path_check
+  attr(f, "batch_check") <- batch_check
+  attr(f, "nl_info") <- list(sigmoid = spec$sigmoid, h = spec$h, asymptotes = spec$asymptotes,
+                             average_over = avg_vars, level_constants = level_consts, numeric_constants = num_consts,
+                             external_objects = ext, equation_check = eq_check, theta = theta0)
+  if (!is.null(S)) {
+    attr(f, "simplification") <- list(
+      deviation = S$deviation, denom_bound = S$denom_bound, tolerance = tolerance, tolerance_type = tolerance_type,
+      max_coef_rel_err = S$max_coef_rel_err, coef_tolerance = coef_tolerance, on_imprecise = on_imprecise,
+      zeroed = S$zeroed, imprecise = S$imprecise, decimal = S$decimal, raw = theta0)
+  }
+  class(f) <- c("deployed_nl_mean_model", "deployed_mean_model", class(f))
+  f
+}
+
+print.deployed_nl_mean_model <- function(x, ...) {
+  nl <- attr(x, "nl_info")
+  cat("<deployed_mean_model: non-linear mean model>\n")
+  cat(attr(x, "equation"), "\n")
+  cat("required input columns:", paste(attr(x, "free_vars"), collapse = ", "), "\n")
+  if (length(nl$external_objects) > 0) {
+    cat(sprintf(paste0("NOTE: the predictor formula also uses object(s) from its environment (%s); they are not part of the ",
+                       "printed equation and the deployed function needs them to exist when it is called.\n"),
+                paste(nl$external_objects, collapse = ", ")))
+  }
+  co <- attr(x, "constants")
+  if (length(co) > 0) {
+    cat("\nConstants absorbed:\n")
+    for (v in names(co)) {
+      how <- if (v %in% nl$average_over) {
+        "all contrast columns 0 (the average over its levels on the z scale, for sum-to-zero contrasts)"
+      } else if (v %in% names(nl$level_constants)) "factor level" else "value substituted"
+      cat(sprintf("  %s = %s   [%s]\n", v, format(co[[v]]), how))
+    }
+    if (length(nl$average_over) > 0) {
+      cat("  note: E is evaluated at the averaged z; it is not the average of the level-specific E values.\n")
+    }
+  }
+  fc <- attr(x, "fitted_validation")
+  if (!is.null(fc)) {
+    if (isTRUE(fc$ok)) {
+      cat(sprintf("\nNo constants, same machinery vs the model's own fitted values (n=%d): max|dev| = %.4g, max relative dev = %.4g\n",
+                  fc$n, fc$max_abs_dev, fc$max_rel_dev))
+    } else cat(sprintf("\nFitted-value check NOT performed: %s\n", fc$reason))
+  }
+  pc <- attr(x, "path_check")
+  if (!is.null(pc)) {
+    if (isTRUE(pc$ok)) {
+      cat(sprintf("End-to-end check (deployed function on the required inputs vs predict() with the constants, n=%d): max|dev| = %.4g, max relative dev = %.4g\n",
+                  pc$n, pc$max_abs_dev, pc$max_rel_dev))
+    } else cat(sprintf("End-to-end check NOT performed: %s\n", pc$reason))
+  }
+  ec <- nl$equation_check
+  if (isTRUE(ec$ok)) {
+    cat(sprintf("Printed equation (as displayed, constants as shown) vs the model's E: max|dev| = %.4g, max relative dev = %.4g\n",
+                ec$max_abs_dev, ec$max_rel_dev))
+  } else cat(sprintf("Printed-equation check NOT performed: %s\n", ec$reason))
+  bc <- attr(x, "batch_check")
+  if (!is.null(bc)) {
+    if (isTRUE(bc$ok)) {
+      cat(sprintf("Batch-independence check (%d rows: whole batch vs one at a time, reversed, split): max relative difference = %.3g\n",
+                  bc$n, bc$max_rel_dev))
+    } else cat(sprintf("Batch-independence check NOT performed: %s\n", bc$reason))
+  }
+  s <- attr(x, "simplification")
+  if (!is.null(s)) {
+    cat(sprintf("\nConstants simplified as ratios of whole numbers (denominator <= %d)\n", s$denom_bound))
+    cat(sprintf("Aggregate E deviation vs the original model: %.4g (%s tolerance requested: %.4g)\n",
+                s$deviation, s$tolerance_type, s$tolerance))
+    cat(sprintf("Worst individual constant's relative error from its original value: %.4g (tolerance requested: %.4g)\n",
+                s$max_coef_rel_err, s$coef_tolerance))
+    if (length(s$decimal) > 0) {
+      cat(sprintf("Shown as decimals (no ratio within the allowed denominator reaches coef_tolerance): %s\n",
+                  paste(s$decimal, collapse = ", ")))
+    }
+  }
+  invisible(x)
+}
+
+coef.deployed_nl_mean_model <- function(object, ...) attr(object, "coefficients")
+
+# =============================================================================
+# NOTES / VERIFICATION STATUS (v18)
+#   * Written without an R runtime. glmgee, glmmTMB (including ordbeta) and
+#     brms deployments of earlier versions have been run; the nl_mean_model
+#     method is new in v18 and has not: compare deployed(newdata) with
+#     predict(model, newdata, average_over = ...) on a few rows first.
+#   * brms: the distributional-parameter filter relies on model$formula$pforms,
+#     with a warned fallback to coefficient-name prefixes.
+#   * Raw-data recovery evaluates the model's call$data in the formula's
+#     environment, so it assumes that data object is unchanged since fitting
+#     (fit_data / validation_data supply it otherwise).
+#   * Factor contrasts are captured explicitly (since v17); multi-variable I()
+#     expressions in the linear predictor are not supported.
 # =============================================================================

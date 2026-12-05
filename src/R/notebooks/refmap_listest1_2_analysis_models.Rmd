@@ -753,13 +753,42 @@ m_dA2f_d <- stimDataNoAmb[, c(StimNum='StimNum',
                              all.vars(m_dA2f_f)), drop=FALSE] |>
   dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
 
+m_dA2g_f <- dAnnoyMedianOrdBetaScl ~ UASLAEMaxLRScl*I(log10(UASEvents) - 0.105917955) +
+  UASTonalAwSHMInt05Ex + Experiment
+
+m_dA2g_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA2g_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA2h_f <- dAnnoyMedianOrdBetaScl ~ UASLoudECMAPowAvgScl*I(log10(UASEvents) - 0.105917955) +
+  UASTonalAwSHMInt05Ex + Experiment
+
+m_dA2h_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA2h_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA2i_f <- dAnnoyMedianOrdBetaScl ~ UASLoudECMAPowAvgScl*I(log10(UASEvents) - 0.105917955) +
+  UASTonalAwSHMInt05Ex + UASRoughECMA10Ex + Experiment
+
+m_dA2i_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA2i_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA2j_f <- dAnnoyMedianOrdBetaScl ~ UASLAEMaxLRScl*I(log10(UASEvents) - 0.105917955) +
+  UASTonalSHMInt05Ex + Experiment
+
+m_dA2j_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA2j_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA2k_f <- dAnnoyMedianOrdBetaScl ~ UASLAEMaxLRScl + I(log10(UASEvents) - 0.105917955) +
+  UASTonalAwSHMInt05Ex + Experiment
 
 ```
 
 ### fit and estimate parameters
 
 ```{r}
-
 
 m_dA2a <- glmmTMB::glmmTMB(formula=m_dA2a_f, dispformula= ~ Experiment,
                           data=m_dA2a_d,
@@ -815,15 +844,65 @@ m_dA2f_deploy <- deploy_mean_model(m_dA2f,
                                    scaling_data = stimDataNoAmb,
                                    Experiment=0, coef_simplify=T, verbose=FALSE)
 
+m_dA2g <- glmmTMB::glmmTMB(formula=m_dA2g_f, dispformula= ~ Experiment,
+                          data=m_dA2g_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA2g_deploy <- deploy_mean_model(m_dA2g,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA2h <- glmmTMB::glmmTMB(formula=m_dA2h_f, dispformula= ~ Experiment,
+                          data=m_dA2h_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA2h_deploy <- deploy_mean_model(m_dA2h,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=F, verbose=FALSE)
+
+m_dA2i <- glmmTMB::glmmTMB(formula=m_dA2i_f, dispformula= ~ Experiment,
+                          data=m_dA2i_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA2i_deploy <- deploy_mean_model(m_dA2i,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA2j <- glmmTMB::glmmTMB(formula=m_dA2j_f, dispformula= ~ Experiment,
+                          data=m_dA2j_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA2j_deploy <- deploy_mean_model(m_dA2j,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA2k <- glmmTMB::glmmTMB(formula=m_dA2k_f, dispformula= ~ Experiment,
+                          data=m_dA2g_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA2k_deploy <- deploy_mean_model(m_dA2k,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
 parameters::model_parameters(m_dA2a, dispersion=TRUE)
 parameters::model_parameters(m_dA2b, dispersion=TRUE)
 parameters::model_parameters(m_dA2c, dispersion=TRUE)
 parameters::model_parameters(m_dA2d, dispersion=TRUE)
 parameters::model_parameters(m_dA2e, dispersion=TRUE)
 parameters::model_parameters(m_dA2f, dispersion=TRUE)
+parameters::model_parameters(m_dA2g, dispersion=TRUE)
+parameters::model_parameters(m_dA2h, dispersion=TRUE)
+parameters::model_parameters(m_dA2i, dispersion=TRUE)
+parameters::model_parameters(m_dA2j, dispersion=TRUE)
+parameters::model_parameters(m_dA2k, dispersion=TRUE)
 
 performance::compare_performance(m_dA1b, m_dA2a, m_dA2b, m_dA2c, m_dA2d, m_dA2e,
-                                 m_dA2f)
+                                 m_dA2f, m_dA2g, m_dA2h, m_dA2i, m_dA2j, m_dA2k)
 
 ```
 
@@ -855,8 +934,30 @@ cv_m_dA2f <- cv_mean_model(m_dA2f_deploy, k = k_fold, reps = cv_reps,
                            strata = 'Experiment', group = 'StimNum',
                            inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
 
+cv_m_dA2g <- cv_mean_model(m_dA2g_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA2h <- cv_mean_model(m_dA2h_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA2i <- cv_mean_model(m_dA2i_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA2j <- cv_mean_model(m_dA2j_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA2k <- cv_mean_model(m_dA2k_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
 compare_mean_models(m_dA2a=cv_m_dA2a, m_dA2b=cv_m_dA2b, m_dA2c=cv_m_dA2c,
-                    m_dA2d=cv_m_dA2d, m_dA2e=cv_m_dA2e, m_dA2f=cv_m_dA2f)
+                    m_dA2d=cv_m_dA2d, m_dA2e=cv_m_dA2e, m_dA2f=cv_m_dA2f,
+                    m_dA2g=cv_m_dA2g, m_dA2h=cv_m_dA2h, m_dA2i=cv_m_dA2i,
+                    m_dA2j=cv_m_dA2j, m_dA2k=cv_m_dA2k)
 
 ```
 
@@ -864,7 +965,7 @@ compare_mean_models(m_dA2a=cv_m_dA2a, m_dA2b=cv_m_dA2b, m_dA2c=cv_m_dA2c,
 
 ```{r}
 
-m_dA2a_deploy <- deploy_mean_model(m_dA2a,
+m_dA2k_deploy <- deploy_mean_model(m_dA2k,
                                    scaling_data = stimDataNoAmb,
                                    Experiment=0, coef_simplify=T, verbose=TRUE)
 
@@ -874,7 +975,7 @@ m_dA2a_deploy <- deploy_mean_model(m_dA2a,
 
 ```{r}
 
-m_dA2a_boot <- boot_mean_model(deployed=m_dA2a_deploy, trial_data=subjDataNoAmb.med,
+m_dA2k_boot <- boot_mean_model(deployed=m_dA2k_deploy, trial_data=subjDataNoAmb.med,
                                cluster='PersonNum', response='dAnnoyance',
                                stat = 'median', by = 'StimNum',
                                strata = 'Experiment', resample = 'clusters',
@@ -887,19 +988,19 @@ m_dA2a_boot <- boot_mean_model(deployed=m_dA2a_deploy, trial_data=subjDataNoAmb.
                                prediction_intervals = FALSE, pi_draws = 10L,
                                parallel = TRUE, seed = 999, verbose = TRUE)
 
-m_dA2a_dep_predict <- transform_dAnnoyMd(m_dA2a_deploy(stimDataNoAmb))
+m_dA2k_dep_predict <- transform_dAnnoyMd(m_dA2k_deploy(stimDataNoAmb))
 
-R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA2a_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA2k_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
 
-eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dA2a_dep_predict,
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dA2k_dep_predict,
                      measured_target='dAnnoyanceMedian', measured_ci_low='dAnnoyanceMedianCI_Low',
                      measured_ci_high='dAnnoyanceMedianCI_High', fitted='estimate')
 
-R2_cv <- subset(cv_m_dA2a[['summary']], target=="deployed" & metric == "R2")['cv_mean']
-RMSE_CV <- subset(cv_m_dA2a[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
+R2_cv <- subset(cv_m_dA2k[['summary']], target=="deployed" & metric == "R2")['cv_mean']
+RMSE_CV <- subset(cv_m_dA2k[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
 
 # using ggplot, plot the predicted fit against the responses in predictMeans
-ggplot(data=merge(m_dA2a_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
+ggplot(data=merge(m_dA2k_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
                   data.frame(Experiment = stimDataNoAmb[['Experiment']],
                              StimNum = stimDataNoAmb[['StimNum']],
                              response = stimDataNoAmb[['dAnnoyanceMedian']],
@@ -1167,6 +1268,25 @@ m_dA4g_d <- stimDataNoAmb[, c(StimNum='StimNum',
                              all.vars(m_dA4g_f)), drop=FALSE] |>
   dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
 
+m_dA4h_f <- dAnnoyMedianOrdBetaScl ~ UASLAEMaxLR + I(log10(UASEvents) - 0.105917955) +
+  UASTonalAwSHMInt05Ex + AmbientEnvCore + Experiment
+
+m_dA4h_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA4h_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA4i_f <- dAnnoyMedianOrdBetaScl ~ UASLAEMaxLR + I(log10(UASEvents) - 0.105917955) +
+  UASTonalAwSHMInt05Ex + UASRoughECMA10Ex + AmbientEnvCore + Experiment
+
+m_dA4i_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA4i_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA4j_f <- dAnnoyMedianOrdBetaScl ~ UASLAEMaxLR*I(log10(UASEvents) - 0.105917955) +
+  UASTonalAwSHMInt05Ex + AmbientEnvCore + Experiment
+
+m_dA4k_f <- dAnnoyMedianOrdBetaScl ~ UASLAEMaxLR*I(log10(UASEvents) - 0.105917955) +
+  UASTonalAwSHMInt05Ex + UASRoughECMA10Ex + AmbientEnvCore + Experiment
 
 ```
 
@@ -1237,6 +1357,42 @@ m_dA4g_deploy <- deploy_mean_model(m_dA4g,
                                    scaling_data = stimDataNoAmb,
                                    Experiment=0, coef_simplify=T, verbose=FALSE)
 
+m_dA4h <- glmmTMB::glmmTMB(formula=m_dA4h_f, dispformula= ~ Experiment,
+                           data=m_dA4h_d,
+                           family=glmmTMB::ordbeta(link='logit'),
+                           control=glmmTMBctrl)
+
+m_dA4h_deploy <- deploy_mean_model(m_dA4h,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA4i <- glmmTMB::glmmTMB(formula=m_dA4i_f, dispformula= ~ Experiment,
+                           data=m_dA4i_d,
+                           family=glmmTMB::ordbeta(link='logit'),
+                           control=glmmTMBctrl)
+
+m_dA4i_deploy <- deploy_mean_model(m_dA4i,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA4j <- glmmTMB::glmmTMB(formula=m_dA4j_f, dispformula= ~ Experiment,
+                           data=m_dA4h_d,
+                           family=glmmTMB::ordbeta(link='logit'),
+                           control=glmmTMBctrl)
+
+m_dA4j_deploy <- deploy_mean_model(m_dA4j,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA4k <- glmmTMB::glmmTMB(formula=m_dA4k_f, dispformula= ~ Experiment,
+                           data=m_dA4i_d,
+                           family=glmmTMB::ordbeta(link='logit'),
+                           control=glmmTMBctrl)
+
+m_dA4k_deploy <- deploy_mean_model(m_dA4k,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
 parameters::model_parameters(m_dA4a, dispersion=TRUE)
 parameters::model_parameters(m_dA4b, dispersion=TRUE)
 parameters::model_parameters(m_dA4c, dispersion=TRUE)
@@ -1244,9 +1400,14 @@ parameters::model_parameters(m_dA4d, dispersion=TRUE)
 parameters::model_parameters(m_dA4e, dispersion=TRUE)
 parameters::model_parameters(m_dA4f, dispersion=TRUE)
 parameters::model_parameters(m_dA4g, dispersion=TRUE)
+parameters::model_parameters(m_dA4h, dispersion=TRUE)
+parameters::model_parameters(m_dA4i, dispersion=TRUE)
+parameters::model_parameters(m_dA4j, dispersion=TRUE)
+parameters::model_parameters(m_dA4k, dispersion=TRUE)
 
-performance::compare_performance(m_dA1b, m_dA2a, m_dA3a, m_dA4a, m_dA4a, m_dA4b, m_dA4c,
-                                 m_dA4d, m_dA4e, m_dA4f, m_dA4g)
+performance::compare_performance(m_dA1b, m_dA2a, m_dA3a, m_dA4a, m_dA4a, m_dA4b,
+                                 m_dA4c, m_dA4d, m_dA4e, m_dA4f, m_dA4g, m_dA4h,
+                                 m_dA4i, m_dA4j, m_dA4k)
 
 ```
 
@@ -1282,8 +1443,26 @@ cv_m_dA4g <- cv_mean_model(m_dA4g_deploy, k = k_fold, reps = cv_reps,
                            strata = 'Experiment', group = 'StimNum',
                            inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
 
+cv_m_dA4h <- cv_mean_model(m_dA4h_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA4i <- cv_mean_model(m_dA4i_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA4j <- cv_mean_model(m_dA4j_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA4k <- cv_mean_model(m_dA4k_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
 compare_mean_models(m_dA4a=cv_m_dA4a, m_dA4b=cv_m_dA4b, m_dA4c=cv_m_dA4c,
-                    m_dA4d=cv_m_dA4d, m_dA4e=cv_m_dA4e, m_dA4f=cv_m_dA4f, m_dA4g=cv_m_dA4g)
+                    m_dA4d=cv_m_dA4d, m_dA4e=cv_m_dA4e, m_dA4f=cv_m_dA4f,
+                    m_dA4g=cv_m_dA4g, m_dA4h=cv_m_dA4h, m_dA4i=cv_m_dA4i,
+                    m_dA4j=cv_m_dA4j, m_dA4k=cv_m_dA4k)
 
 ```
 
@@ -1291,7 +1470,7 @@ compare_mean_models(m_dA4a=cv_m_dA4a, m_dA4b=cv_m_dA4b, m_dA4c=cv_m_dA4c,
 
 ```{r}
 
-m_dA4d_deploy <- deploy_mean_model(m_dA4d,
+m_dA4i_deploy <- deploy_mean_model(m_dA4i,
                                    scaling_data = stimDataNoAmb,
                                    Experiment=0, coef_simplify=T, verbose=TRUE)
 
@@ -1301,7 +1480,7 @@ m_dA4d_deploy <- deploy_mean_model(m_dA4d,
 
 ```{r}
 
-m_dA4d_boot <- boot_mean_model(deployed=m_dA4d_deploy, trial_data=subjDataNoAmb.med,
+m_dA4i_boot <- boot_mean_model(deployed=m_dA4i_deploy, trial_data=subjDataNoAmb.med,
                                cluster='PersonNum', response='dAnnoyance',
                                stat = 'median', by = 'StimNum',
                                strata = 'Experiment', resample = 'clusters',
@@ -1314,19 +1493,19 @@ m_dA4d_boot <- boot_mean_model(deployed=m_dA4d_deploy, trial_data=subjDataNoAmb.
                                prediction_intervals = FALSE, pi_draws = 10L,
                                parallel = TRUE, seed = 999, verbose = TRUE)
 
-m_dA4d_dep_predict <- transform_dAnnoyMd(m_dA4d_deploy(stimDataNoAmb))
+m_dA4i_dep_predict <- transform_dAnnoyMd(m_dA4i_deploy(stimDataNoAmb))
 
-R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA4d_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA4i_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
 
-eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dA4d_dep_predict,
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dA4i_dep_predict,
                      measured_target='dAnnoyanceMedian', measured_ci_low='dAnnoyanceMedianCI_Low',
                      measured_ci_high='dAnnoyanceMedianCI_High', fitted='estimate')
 
-R2_cv <- subset(cv_m_dA4d[['summary']], target=="deployed" & metric == "R2")['cv_mean']
-RMSE_CV <- subset(cv_m_dA4d[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
+R2_cv <- subset(cv_m_dA4i[['summary']], target=="deployed" & metric == "R2")['cv_mean']
+RMSE_CV <- subset(cv_m_dA4i[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
 
 # using ggplot, plot the predicted fit against the responses in predictMeans
-ggplot(data=merge(m_dA4d_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
+ggplot(data=merge(m_dA4i_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
                   data.frame(Experiment = stimDataNoAmb[['Experiment']],
                              StimNum = stimDataNoAmb[['StimNum']],
                              response = stimDataNoAmb[['dAnnoyanceMedian']],
@@ -1479,7 +1658,7 @@ LAELAF50diff_swp <- seq(min(stimDataNoAmb[['LAELAF50diff']]),
 grid_pred <- insight::get_datagrid(x=subset(m_dA5b_d,
   select=-c(StimNum, dAnnoyMedianOrdBetaScl)),
   by=list(LAELAF50diff=LAELAF50diff_swp,
-          Experiment=0, UASEvents=c(1, 2, 3, 5, 9)))
+          UASEvents=c(1, 2, 3, 5, 9)))
 
 m_dA5b_bt_pred <- predict(m_dA5b_boot, newdata = grid_pred,
                           model=m_dA5b_deploy, target = 'deployed')
@@ -1679,6 +1858,23 @@ m_dA6h_f <- dAnnoyMedianOrdBetaScl ~ LAELAF50diff +
   UASTonalAwSHMInt05Ex + UASSharpAurISO305Ex + UASImpulsSHMAvg + UASRoughECMA10Ex +
   Experiment
 
+m_dA6i_f <- dAnnoyMedianOrdBetaScl ~ LAELAF50diff*I(log10(UASEvents) - 0.105917955) + UASTonalAwSHMInt05Ex +
+  Experiment
+
+m_dA6i_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA6i_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA6j_f <- dAnnoyMedianOrdBetaScl ~ LAELAF50diffScl*I(log10(UASEvents) - 0.105917955) + UASTonalAwSHMInt05Ex +
+  UASRoughECMA10Ex + Experiment
+
+m_dA6j_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA6j_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA6k_f <- dAnnoyMedianOrdBetaScl ~ LAELAF50diff + I(log10(UASEvents) - 0.105917955) + UASTonalAwSHMInt05Ex +
+  UASRoughECMA10Ex + Experiment
+
 ```
 
 ### fit and estimate parameters
@@ -1757,6 +1953,33 @@ m_dA6h_deploy <- deploy_mean_model(m_dA6h,
                                    scaling_data = stimDataNoAmb,
                                    Experiment=0, coef_simplify=T, verbose=FALSE)
 
+m_dA6i <- glmmTMB::glmmTMB(formula=m_dA6i_f, dispformula= ~ Experiment,
+                           data=m_dA6i_d,
+                           family=glmmTMB::ordbeta(link='logit'),
+                           control=glmmTMBctrl)
+
+m_dA6i_deploy <- deploy_mean_model(m_dA6i,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA6j <- glmmTMB::glmmTMB(formula=m_dA6j_f, dispformula= ~ Experiment,
+                           data=m_dA6j_d,
+                           family=glmmTMB::ordbeta(link='logit'),
+                           control=glmmTMBctrl)
+
+m_dA6j_deploy <- deploy_mean_model(m_dA6j,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA6k <- glmmTMB::glmmTMB(formula=m_dA6k_f, dispformula= ~ Experiment,
+                           data=m_dA6j_d,
+                           family=glmmTMB::ordbeta(link='logit'),
+                           control=glmmTMBctrl)
+
+m_dA6k_deploy <- deploy_mean_model(m_dA6k,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
 parameters::model_parameters(m_dA6a, dispersion=TRUE)
 parameters::model_parameters(m_dA6b, dispersion=TRUE)
 parameters::model_parameters(m_dA6c, dispersion=TRUE)
@@ -1765,11 +1988,14 @@ parameters::model_parameters(m_dA6e, dispersion=TRUE)
 parameters::model_parameters(m_dA6f, dispersion=TRUE)
 parameters::model_parameters(m_dA6g, dispersion=TRUE)
 parameters::model_parameters(m_dA6h, dispersion=TRUE)
-
+parameters::model_parameters(m_dA6i, dispersion=TRUE)
+parameters::model_parameters(m_dA6j, dispersion=TRUE)
+parameters::model_parameters(m_dA6k, dispersion=TRUE)
 
 performance::compare_performance(m_dA1b, m_dA2a, m_dA3a, m_dA4d, m_dA5b,
                                  m_dA6a, m_dA6a, m_dA6b, m_dA6c,
-                                 m_dA6d, m_dA6e, m_dA6f, m_dA6g, m_dA6h)
+                                 m_dA6d, m_dA6e, m_dA6f, m_dA6g, m_dA6h,
+                                 m_dA6i, m_dA6j, m_dA6k)
 
 ```
 
@@ -1809,9 +2035,22 @@ cv_m_dA6h <- cv_mean_model(m_dA6h_deploy, k = k_fold, reps = cv_reps,
                            strata = 'Experiment', group = 'StimNum',
                            inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
 
+cv_m_dA6i <- cv_mean_model(m_dA6i_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA6j <- cv_mean_model(m_dA6j_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA6k <- cv_mean_model(m_dA6k_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
 compare_mean_models(m_dA6a=cv_m_dA6a, m_dA6b=cv_m_dA6b, m_dA6c=cv_m_dA6c,
                     m_dA6d=cv_m_dA6d, m_dA6e=cv_m_dA6e, m_dA6f=cv_m_dA6f,
-                    m_dA6g=cv_m_dA6g, m_dA6h=cv_m_dA6h)
+                    m_dA6g=cv_m_dA6g, m_dA6h=cv_m_dA6h, m_dA6i=cv_m_dA6i,
+                    m_dA6j=cv_m_dA6j, m_dA6k=cv_m_dA6k)
 
 ```
 
@@ -1819,10 +2058,10 @@ compare_mean_models(m_dA6a=cv_m_dA6a, m_dA6b=cv_m_dA6b, m_dA6c=cv_m_dA6c,
 
 ```{r}
 
-m_dA6g_deploy <- deploy_mean_model(m_dA6g,
+m_dA6j_deploy <- deploy_mean_model(m_dA6j,
                                    centred_vars=list(LAELAF50diffScl="LAELAF50diff"),
-                                   scaling_data = stimDataNoAmb,
-                                   Experiment=0, coef_simplify=T, verbose=TRUE)
+                  scaling_data = stimDataNoAmb,
+                  Experiment=0, coef_simplify=T, verbose=TRUE)
 
 ```
 
@@ -1830,7 +2069,7 @@ m_dA6g_deploy <- deploy_mean_model(m_dA6g,
 
 ```{r}
 
-m_dA6g_boot <- boot_mean_model(deployed=m_dA6g_deploy, trial_data=subjDataNoAmb.med,
+m_dA6j_boot <- boot_mean_model(deployed=m_dA6j_deploy, trial_data=subjDataNoAmb.med,
                                cluster='PersonNum', response='dAnnoyance',
                                stat = 'median', by = 'StimNum',
                                strata = 'Experiment', resample = 'clusters',
@@ -1847,29 +2086,44 @@ LAELAF50diff_swp <- seq(min(stimDataNoAmb[['LAELAF50diffScl']]),
                            max(stimDataNoAmb[['LAELAF50diffScl']]),
                            length.out=20)
 
-grid_pred <- insight::get_datagrid(x=subset(m_dA6g_d,
+grid_pred <- insight::get_datagrid(x=subset(m_dA6j_d,
   select=-c(StimNum, dAnnoyMedianOrdBetaScl)),
   by=list(LAELAF50diffScl=LAELAF50diff_swp,
           Experiment=0, UASEvents=c(1, 2, 3, 5, 9)),
   numerics='mode') |>
   add_original_units(stimDataNoAmbScaling)
 
-m_dA6g_bt_pred <- predict(m_dA6g_boot, newdata = grid_pred,
-                          model=m_dA6g_deploy, target = 'deployed')
+grid_pred_1 <- expand.grid(LAELAF50diffScl=LAELAF50diff_swp,
+                           UASEvents=1) |>
+  add_original_units(stimDataNoAmbScaling)
 
-m_dA6g_dep_predict <- transform_dAnnoyMd(m_dA6g_deploy(stimDataNoAmb))
+grid_pred_2 <- expand.grid(LAELAF50diffScl=LAELAF50diff_swp,
+                           UASEvents=c(1, 2, 3, 5, 9)) |>
+  add_original_units(stimDataNoAmbScaling)
 
-R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA6g_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
+m_dA6j_bt_pred_1 <- predict(m_dA6j_boot, newdata = grid_pred_1,
+                            model=m_dA6j_deploy, target = 'deployed',
+                            marginal_over=c("UASTonalAwSHMInt05Ex",
+                                            "UASRoughECMA10Ex"))
 
-eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dA6g_dep_predict,
+m_dA6j_bt_pred_2 <- predict(m_dA6j_boot, newdata = grid_pred_2,
+                            model=m_dA6j_deploy, target = 'deployed',
+                            marginal_over=c("UASTonalAwSHMInt05Ex",
+                                            "UASRoughECMA10Ex"))
+
+m_dA6j_dep_predict <- transform_dAnnoyMd(m_dA6j_deploy(stimDataNoAmb))
+
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA6j_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
+
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dA6j_dep_predict,
                      measured_target='dAnnoyanceMedian', measured_ci_low='dAnnoyanceMedianCI_Low',
                      measured_ci_high='dAnnoyanceMedianCI_High', fitted='estimate')
 
-R2_cv <- subset(cv_m_dA6g[['summary']], target=="deployed" & metric == "R2")['cv_mean']
-RMSE_CV <- subset(cv_m_dA6g[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
+R2_cv <- subset(cv_m_dA6j[['summary']], target=="deployed" & metric == "R2")['cv_mean']
+RMSE_CV <- subset(cv_m_dA6j[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
 
 # using ggplot, plot the predicted fit against the responses in predictMeans
-ggplot(data=merge(m_dA6g_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
+ggplot(data=merge(m_dA6j_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
                   data.frame(Experiment = stimDataNoAmb[['Experiment']],
                              StimNum = stimDataNoAmb[['StimNum']],
                              response = stimDataNoAmb[['dAnnoyanceMedian']],
@@ -1918,7 +2172,7 @@ if (saveplots){
   unlink(paste(filename, ".pdf", sep=""))
 }
 
-p1 <- ggplot(data=subset(m_dA6g_bt_pred[['predictions']], UASEvents==1)) +
+p1 <- ggplot(data=subset(m_dA6j_bt_pred_1[['predictions']], UASEvents==1)) +
   theme(panel.grid = element_blank(), aspect.ratio=1.35,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14),
@@ -1945,7 +2199,7 @@ p1 <- ggplot(data=subset(m_dA6g_bt_pred[['predictions']], UASEvents==1)) +
   labs(x=expression(paste("UAS"~italic(L)[AE]~-~"amb."~italic(L)[AF50]*","~dB)),
        y="Median increase in annoyance")
 
-p2 <- ggplot(data=m_dA6g_bt_pred[['predictions']]) +
+p2 <- ggplot(data=m_dA6j_bt_pred_2[['predictions']]) +
   theme(panel.grid = element_blank(), aspect.ratio=1.35,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14),
@@ -2343,7 +2597,6 @@ m_dA8f_d <- stimDataNoAmb[, c(StimNum='StimNum',
                               all.vars(m_dA8f_f)), drop=FALSE] |>
   dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
 
-
 m_dA8g_f <- dAnnoyMedianOrdBetaScl ~ LAELAF50diff + I(log10(UASEvents) - 0.105917955) +
   dSharpAurISO3PowAvg + UASRoughECMA10Ex + dTonalSHMIntAvg + Experiment
 
@@ -2408,6 +2661,41 @@ m_dA8o_f <- dAnnoyMedianOrdBetaScl ~ Detect0p5dBIntEx50MaxLRScl + I(log10(UASEve
 
 m_dA8o_d <- stimDataNoAmb[, c(StimNum='StimNum',
                               all.vars(m_dA8o_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA8p_f <- dAnnoyMedianOrdBetaScl ~ LAELAF50diff + I(log10(UASEvents) - 0.105917955) +
+  dTonalAwSHMInt05Ex + Experiment
+
+m_dA8p_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                              all.vars(m_dA8p_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA8q_f <- dAnnoyMedianOrdBetaScl ~ LAELAF50diff + I(log10(UASEvents) - 0.105917955) +
+  dTonalAwSHMInt05Ex + UASRoughECMA10Ex + Experiment
+
+m_dA8q_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                              all.vars(m_dA8q_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA8r_f <- dAnnoyMedianOrdBetaScl ~ LAELAF50diff + I(log10(UASEvents) - 0.105917955) +
+  dTonalAwSHMInt05Ex + dRoughECMA10Ex + Experiment
+
+m_dA8r_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                              all.vars(m_dA8r_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA8s_f <- dAnnoyMedianOrdBetaScl ~ LAELAF50diff + I(log10(UASEvents) - 0.105917955) + dSharpAurISO3PowAvg +
+  dTonalAwSHMInt05Ex + UASRoughECMA10Ex + Experiment
+
+m_dA8s_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                              all.vars(m_dA8s_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA8t_f <- dAnnoyMedianOrdBetaScl ~ Detect0p5dBIntEx50MaxLRScl + I(log10(UASEvents) - 0.105917955) + dSharpAurISO3PowAvg +
+  dTonalAwSHMInt05Ex + UASRoughECMA10Ex + Experiment
+
+m_dA8t_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                              all.vars(m_dA8t_f)), drop=FALSE] |>
   dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
 
 
@@ -2552,6 +2840,51 @@ m_dA8o_deploy <- deploy_mean_model(m_dA8o,
                                    scaling_data = stimDataNoAmb,
                                    Experiment=0, coef_simplify=T, verbose=FALSE)
 
+m_dA8p <- glmmTMB::glmmTMB(formula=m_dA8p_f, dispformula= ~ Experiment,
+                          data=m_dA8p_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA8p_deploy <- deploy_mean_model(m_dA8p,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA8q <- glmmTMB::glmmTMB(formula=m_dA8q_f, dispformula= ~ Experiment,
+                          data=m_dA8q_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA8q_deploy <- deploy_mean_model(m_dA8q,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA8r <- glmmTMB::glmmTMB(formula=m_dA8r_f, dispformula= ~ Experiment,
+                          data=m_dA8r_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA8r_deploy <- deploy_mean_model(m_dA8r,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA8s <- glmmTMB::glmmTMB(formula=m_dA8s_f, dispformula= ~ Experiment,
+                          data=m_dA8s_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA8s_deploy <- deploy_mean_model(m_dA8s,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA8t <- glmmTMB::glmmTMB(formula=m_dA8t_f, dispformula= ~ Experiment,
+                          data=m_dA8t_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA8t_deploy <- deploy_mean_model(m_dA8t,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
 parameters::model_parameters(m_dA8a, dispersion=TRUE)
 parameters::model_parameters(m_dA8b, dispersion=TRUE)
 parameters::model_parameters(m_dA8c, dispersion=TRUE)
@@ -2567,11 +2900,17 @@ parameters::model_parameters(m_dA8l, dispersion=TRUE)
 parameters::model_parameters(m_dA8m, dispersion=TRUE)
 parameters::model_parameters(m_dA8n, dispersion=TRUE)
 parameters::model_parameters(m_dA8o, dispersion=TRUE)
+parameters::model_parameters(m_dA8p, dispersion=TRUE)
+parameters::model_parameters(m_dA8q, dispersion=TRUE)
+parameters::model_parameters(m_dA8r, dispersion=TRUE)
+parameters::model_parameters(m_dA8s, dispersion=TRUE)
+parameters::model_parameters(m_dA8t, dispersion=TRUE)
 
 performance::compare_performance(m_dA1b, m_dA2a, m_dA3a, m_dA4d, m_dA5b, m_dA6g,
                                  m_dA7b, m_dA8a, m_dA8b, m_dA8c, m_dA8d, m_dA8e,
                                  m_dA8f, m_dA8g, m_dA8h, m_dA8i, m_dA8j, m_dA8k,
-                                 m_dA8l, m_dA8m, m_dA8n, m_dA8o)
+                                 m_dA8l, m_dA8m, m_dA8n, m_dA8o, m_dA8p, m_dA8q,
+                                 m_dA8r, m_dA8s, m_dA8t)
 
 ```
 
@@ -2639,11 +2978,33 @@ cv_m_dA8o <- cv_mean_model(m_dA8o_deploy, k = k_fold, reps = cv_reps,
                            strata = 'Experiment', group = 'StimNum',
                            inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
 
+cv_m_dA8p <- cv_mean_model(m_dA8p_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA8q <- cv_mean_model(m_dA8q_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA8r <- cv_mean_model(m_dA8r_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA8s <- cv_mean_model(m_dA8s_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA8t <- cv_mean_model(m_dA8t_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
 compare_mean_models(m_dA8a=cv_m_dA8a, m_dA8b=cv_m_dA8b, m_dA8c=cv_m_dA8c,
                     m_dA8d=cv_m_dA8d, m_dA8e=cv_m_dA8e, m_dA8f=cv_m_dA8f,
                     m_dA8g=cv_m_dA8g, m_dA8h=cv_m_dA8h, m_dA8i=cv_m_dA8i,
                     m_dA8j=cv_m_dA8j, m_dA8k=cv_m_dA8k, m_dA8l=cv_m_dA8l,
-                    m_dA8m=cv_m_dA8m, m_dA8n=cv_m_dA8n, m_dA8o=cv_m_dA8o)
+                    m_dA8m=cv_m_dA8m, m_dA8n=cv_m_dA8n, m_dA8o=cv_m_dA8o,
+                    m_dA8p=cv_m_dA8p, m_dA8q=cv_m_dA8q, m_dA8r=cv_m_dA8r,
+                    m_dA8s=cv_m_dA8s, m_dA8t=cv_m_dA8t)
 
 ```
 
@@ -2651,7 +3012,7 @@ compare_mean_models(m_dA8a=cv_m_dA8a, m_dA8b=cv_m_dA8b, m_dA8c=cv_m_dA8c,
 
 ```{r}
 
-m_dA8j_deploy <- deploy_mean_model(m_dA8j,
+m_dA8s_deploy <- deploy_mean_model(m_dA8s,
                                    scaling_data = stimDataNoAmb,
                                    Experiment=0, coef_simplify=T, verbose=TRUE)
 
@@ -2661,7 +3022,7 @@ m_dA8j_deploy <- deploy_mean_model(m_dA8j,
 
 ```{r}
 
-m_dA8j_boot <- boot_mean_model(deployed=m_dA8j_deploy, trial_data=subjDataNoAmb.med,
+m_dA8s_boot <- boot_mean_model(deployed=m_dA8s_deploy, trial_data=subjDataNoAmb.med,
                                cluster='PersonNum', response='dAnnoyance',
                                stat = 'median', by = 'StimNum',
                                strata = 'Experiment', resample = 'clusters',
@@ -2678,28 +3039,28 @@ LAELAF50diff_swp <- seq(min(stimDataNoAmb[['LAELAF50diff']]),
                            max(stimDataNoAmb[['LAELAF50diff']]),
                            length.out=20)
 
-grid_pred <- insight::get_datagrid(x=subset(m_dA8j_d,
+grid_pred <- insight::get_datagrid(x=subset(m_dA8s_d,
   select=-c(StimNum, dAnnoyMedianOrdBetaScl)),
   by=list(LAELAF50diff=LAELAF50diff_swp,
           Experiment=0, UASEvents=c(1, 2, 3, 5, 9)),
   numerics='mode')
 
-m_dA8j_bt_pred <- predict(m_dA8j_boot, newdata = grid_pred,
-                          model=m_dA8j_deploy, target = 'deployed')
+m_dA8s_bt_pred <- predict(m_dA8s_boot, newdata = grid_pred,
+                          model=m_dA8s_deploy, target = 'deployed')
 
-m_dA8j_dep_predict <- transform_dAnnoyMd(m_dA8j_deploy(stimDataNoAmb))
+m_dA8s_dep_predict <- transform_dAnnoyMd(m_dA8s_deploy(stimDataNoAmb))
 
-R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA8j_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian - m_dA8s_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian - mean(stimDataNoAmb$dAnnoyanceMedian))^2)
 
-eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dA8j_dep_predict,
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dA8s_dep_predict,
                      measured_target='dAnnoyanceMedian', measured_ci_low='dAnnoyanceMedianCI_Low',
                      measured_ci_high='dAnnoyanceMedianCI_High', fitted='estimate')
 
-R2_cv <- subset(cv_m_dA8j[['summary']], target=="deployed" & metric == "R2")['cv_mean']
-RMSE_CV <- subset(cv_m_dA8j[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
+R2_cv <- subset(cv_m_dA8s[['summary']], target=="deployed" & metric == "R2")['cv_mean']
+RMSE_CV <- subset(cv_m_dA8s[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
 
 # using ggplot, plot the predicted fit against the responses in predictMeans
-ggplot(data=merge(m_dA8j_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
+ggplot(data=merge(m_dA8s_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
                   data.frame(Experiment = stimDataNoAmb[['Experiment']],
                              StimNum = stimDataNoAmb[['StimNum']],
                              response = stimDataNoAmb[['dAnnoyanceMedian']],
@@ -2751,108 +3112,894 @@ if (saveplots){
 
 ## Psychoacoustic annoyance
 
-### Initial prediction for establishing approximate parameters 
+### absolute metrics
 
-
-```{r}
-
-pr1 <- build_predictor(N = "UASLoudISO105Ex", components = list(
-  S = list(type = "power", x = "UASSharpAurISO305Ex", start = c(w = 0.5, pow = 1),
-           lower=c(w=0, pow=0), upper=c(w=10, pow=1.5)),
-  M = list(type = "mixed_power", x = c("UASFluctECMA10Ex", "UASRoughECMA10Ex"),
-           theory = c(w = 2.18, pow = 0.4, mix = 0.6), fixed=c("mix"),
-           lower=c(w=0, pow=0), upper=c(w=10, pow=1.5)),
-  T = list(type = "power", x = "UASTonalAurAvg", theory = c(w = 6.41, pow = 0.52),
-           lower=c(w=0, pow=0), upper=c(w=10, pow=1.5)),
-  I = list(type = "power", x = "UASImpulsSHMAvg",
-           lower=c(w=0, pow=0), upper=c(w=10, pow=1.5))))
-pr1
-
-m_temp <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian", asymptotes = c(0, 10),
-                      predictor = pr1, linear = ~ I(log10(UASEvents) - 0.105917955) + Experiment,
-                      sigmoid = 'gompertz', h = 'identity')
-
-sigma2 <- m_temp$stats$SSE / m_temp$stats$n 
-
-```
-
-## 
+#### initial fit with fixed 0 threshold
 
 ```{r}
 
-sc <- c(w_M = 1.1, pow_M = 0.2, mix_M = 0.2,
-        w_T = 3.2, pow_T = 0.2,
-        w_I = 1.1, pow_I = 0.5)
+loud = "UASLoudECMAPowAvg"
+sharp = "UASSharpAurISO305Ex"
+fluct = "UASFluctECMA10Ex"
+rough = "UASRoughECMA10Ex"
+tonal = "UASTonalAwSHMInt05Ex"
+impuls = "UASImpulsSHMAvg"
 
-k_vals <- c(0.25, 1, 4, 16)                 # lambda = mult * sigma2
-fits <- lapply(k_vals, function(k)
-  fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian", asymptotes = c(0, 10),
-              predictor = pr1, linear = ~ I(log10(UASEvents) - 0.105917955) + Experiment,
-              penalty = k * sigma2, penalty_scale = sc,
-              start = as.list(coef(m_temp)[m_temp$estimated]), verbose = FALSE))
+max_S <- max(stimDataNoAmb[[sharp]])
+max_F <- max(stimDataNoAmb[[fluct]])
+max_R <- max(stimDataNoAmb[[rough]])
+max_M <- max(max_F, max_R)
+max_T <- max(stimDataNoAmb[[tonal]])
+max_I <- max(stimDataNoAmb[[impuls]])
 
-```
-
-```{r}
-
-all_fits <- c(list(m_temp), fits)
-tab <- sapply(all_fits, function(m) c(coef(m), SSE = m$stats$SSE, RMSE = m$stats$RMSE, R2 = m$stats$R2))
-out <- data.frame(parameter = rownames(tab),
-                  theory = unname(pr1$theory[rownames(tab)]),
-                  s = unname(sc[rownames(tab)]),
-                  round(tab, 3), row.names = NULL, check.names = FALSE)
-names(out)[-(1:3)] <- c("unpenalised", sprintf("x%g", k_vals))
-print(out, row.names = FALSE)
-# which parameters sit at a bound in each fit
-sapply(all_fits, function(m) paste(m$at_bound, collapse = ", "))
-
-```
-
-```{r}
-
-p <- coef(m_temp); comps <- c("S", "M", "T", "I")
-N <- m_temp$data$UASLoudISO105Ex[m_temp$rows]
-share <- sapply(comps, function(k) {
-  q <- p; q[paste0("w_", setdiff(comps, k))] <- 0               # keep only component k
-  (predict(m_temp, newdata = m_temp$data[m_temp$rows, ], params = q, type = "A") / N - 1)^2
-})
-summary(share / rowSums(share))
-
-```
-
-```{r}
-
-pr_b <- build_predictor(N = "UASLoudECMAPowAvg", components = list(
-  S = list(type = "power", x = "UASSharpAurISO305Ex",
-           upper = c(w = 10, pow = 2), lower = c(pow = 0.1)),
-  M = list(type = "mixed_power", x = c("UASFluctECMA10Ex", "UASRoughECMA10Ex"),
+pr_b <- build_predictor(N = loud, components = list(
+  S = list(type = "power", x = sharp, threshold=TRUE,
+           theory=c(thr=0), fixed='thr',
+           upper = c(w = 10*max_S, pow = 2), lower = c(w=0.001*max_S, pow = 0.1)),
+  M = list(type = "mixed_power", x = c(fluct, rough),
            theory = c(w = 2.18, pow = 0.4, mix = 0.6),
-           upper = c(w = 10, pow = 2), lower = c(pow = 0.1), fixed=c("mix")),
-  T = list(type = "power", x = "UASTonalAwSHMInt05Ex",
-           theory = c(w = 6.41, pow = 0.52),
-           upper = c(w = 10, pow = 2), lower = c(pow = 0.1)),
-  I = list(type = "power", x = "UASImpulsSHMAvg",
-           upper = c(w = 10, pow = 2), lower = c(pow = 0.1))))
+           upper = c(w = 10*max_M, pow = 2), lower = c(w=0.001*max_M, pow = 0.1), fixed=c("mix")),
+  T = list(type = "power", x = tonal, theory = c(w = 6.41, pow = 0.52),
+           upper = c(w = 10*max_T, pow = 2), lower = c(w=0.001*max_T, pow = 0.1)),
+  I = list(type = "power", x = impuls, theory = c(pow = -1.334),
+           upper = c(w = 10*max_I, pow = 2), lower = c(w=0.001*max_I, pow = -1.5))))
 
 m_temp <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
                       asymptotes = c(0, 10),
                      predictor = pr_b, h = "log", sigmoid = "gompertz",
-                     linear = ~ I(log10(UASEvents) - 0.105917955) + Experiment,
+                     linear = ~ I(log10(UASEvents)) + Experiment,
                      default_bounds = list(z_intercept = c(-10, 10),
-                                           z_slope = c(0, 2), c = c(-5, 5)))
+                                           z_slope = c(0, 2), c = c(-5, 5)),
+                       n_seeds = 10, de_control = list(itermax = 400),
+                     seed = 1)
 
-sc <- c(w_M = 1.1, pow_M = 0.2, mix_M = 0.2,
-        w_T = 3.2, pow_T = 0.2,
-        w_I = 1.1, pow_I = 0.5)
+pf <- nl_profile(m_temp, "thr_S", values = unname(quantile(stimDataNoAmb[[sharp]], seq(0, 0.9, by = 0.05))))
+pf
 
-sigma2 <- m_temp$stats$SSE / m_temp$stats$n
+```
 
-m_dA9_pa <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian", asymptotes = c(0, 10),
+#### refit with estimated threshold
+
+```{r}
+
+pr_b <- build_predictor(N = loud, components = list(
+  S = list(type = "power", x = sharp, threshold=TRUE,
+           theory=c(thr=1.75),
+           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0.001*max_S, pow = -2, thr=1)),
+  M = list(type = "mixed_power", x = c(fluct, rough),
+           theory = c(w = 2.18, pow = 0.4, mix = 0.6),
+           upper = c(w = 10*max_M, pow = 2), lower = c(w=0.001*max_M, pow = 0.1), fixed=c("mix")),
+  T = list(type = "power", x = tonal, theory = c(w = 6.41, pow = 0.52),
+           upper = c(w = 10*max_T, pow = 2), lower = c(w=0.001*max_T, pow = 0.1)),
+  I = list(type = "power", x = impuls, theory = c(pow = -1.334),
+           upper = c(w = 10*max_I, pow = 2), lower = c(w=0.001*max_I, pow = -1.5))))
+
+m_temp_thr <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
+                        asymptotes = c(0, 10),
                        predictor = pr_b, h = "log", sigmoid = "gompertz",
-                       linear = ~ I(log10(UASEvents) - 0.105917955) + Experiment,
-                       penalty = 0.25 * sigma2, penalty_scale = sc,
-                       default_bounds = list(z_intercept = c(-10, 10), z_slope = c(0, 2), c = c(-5, 5)))
+                       linear = ~ I(log10(UASEvents)) + Experiment,
+                       default_bounds = list(z_intercept = c(-10, 10),
+                                             z_slope = c(0, 2), c = c(-5, 5)),
+                       n_seeds = 10, de_control = list(itermax = 400),
+                       seed= 1)
 
+```
+
+```{r}
+
+cv_m_temp <- cv_mean_model(m_temp, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           seed = 1, parallel = TRUE)
+
+cv_m_temp_thr <- cv_mean_model(m_temp_thr, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           seed = 1, parallel = TRUE)
+
+compare_mean_models(m_temp=cv_m_temp, m_temp_thr=cv_m_temp_thr)
+
+```
+
+#### penalised refit
+
+```{r}
+
+pr_b <- build_predictor(N = loud, components = list(
+  S = list(type = "power", x = sharp, threshold=TRUE,
+           theory=c(thr=1.75),
+           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0.001*max_S, pow = -2, thr=1)),
+  M = list(type = "mixed_power", x = c(fluct, rough),
+           theory = c(w = 2.18, pow = 0.4, mix = 0.6),
+           upper = c(w = 10*max_M, pow = 2), lower = c(w=0.001*max_M, pow = 0.1), fixed=c("mix")),
+  T = list(type = "power", x = tonal, theory = c(w = 6.41, pow = 0.52),
+           upper = c(w = 10*max_T, pow = 2), lower = c(w=0.001*max_T, pow = 0.1)),
+  I = list(type = "power", x = impuls, theory = c(w=0.5, pow = -1.334),
+           upper = c(w = 10*max_I, pow = 2), lower = c(w=0.001*max_I, pow = -1.5))))
+
+sc <- c(w_M = 1.14, pow_M = 0.4,
+        w_T = 3.205, pow_T = 0.52,
+        w_I = 1, pow_I = 1.334, thr_S=3.5)
+
+sigma2 <- m_temp_thr$stats$SSE / m_temp_thr$stats$n
+
+m_dA9_pa <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
+                        asymptotes = c(0, 10),
+                       predictor = pr_b, h = "log", sigmoid = "gompertz",
+                       linear = ~ I(log10(UASEvents)) + Experiment,
+                       penalty = 0.75 * sigma2, penalty_scale = sc,
+                       default_bounds = list(z_intercept = c(-10, 10),
+                                             z_slope = c(0, 2), c = c(-5, 5)),
+                       n_seeds = 10, de_control = list(itermax = 400),
+                       seed= 1)
+
+```
+#### generate deployment version
+
+```{r}
+
+m_dA9_pa_deploy <- deploy_mean_model(m_dA9_pa,
+                                     Experiment=0, coef_simplify=T, verbose=TRUE,
+                                     on_imprecise = 'decimal')
+
+```
+
+
+#### CV performance
+
+```{r}
+
+cv_m_dA9_pa <- cv_mean_model(m_dA9_pa_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           seed = 1, parallel = TRUE)
+
+```
+
+#### analyse deployment performance
+
+```{r}
+
+m_dA9_pa_boot <- boot_mean_model(deployed=m_dA9_pa_deploy, trial_data=subjDataNoAmb.med,
+                               cluster='PersonNum', response='dAnnoyance',
+                               stat = 'median', by = 'StimNum',
+                               strata = 'Experiment', resample = 'clusters',
+                               stimulus_strata = 'Experiment',
+                               response_transform = function(x) pmax(x, 0),
+                               jitter_step=1, interval = 'bc',
+                               jitter_rows = subjDataNoAmb.med[['Experiment']] == 1,
+                               recentre='mean', regrid=0.5, newdata = NULL,
+                               B = 2000, level = 0.95,
+                               prediction_intervals = FALSE, pi_draws = 10L,
+                               parallel = TRUE, seed = 999, verbose = TRUE)
+
+m_dA9_pa_dep_predict <- m_dA9_pa_deploy(stimDataNoAmb)
+
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian -
+                      m_dA9_pa_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian -
+                                                      mean(stimDataNoAmb$dAnnoyanceMedian))^2)
+
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dA9_pa_dep_predict,
+                     measured_target='dAnnoyanceMedian', measured_ci_low='dAnnoyanceMedianCI_Low',
+                     measured_ci_high='dAnnoyanceMedianCI_High', fitted='estimate')
+
+R2_cv <- subset(cv_m_dA9_pa[['summary']], target=="deployed" & metric == "R2")['cv_mean']
+RMSE_CV <- subset(cv_m_dA9_pa[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
+
+# using ggplot, plot the predicted fit against the responses in predictMeans
+ggplot(data=merge(m_dA9_pa_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
+                  data.frame(Experiment = stimDataNoAmb[['Experiment']],
+                             StimNum = stimDataNoAmb[['StimNum']],
+                             response = stimDataNoAmb[['dAnnoyanceMedian']],
+                             responseCI_Low = stimDataNoAmb[['dAnnoyanceMedianCI_Low']],
+                             responseCI_High = stimDataNoAmb[['dAnnoyanceMedianCI_High']]),
+                  by = "StimNum")) +
+  theme(panel.grid = element_blank(), aspect.ratio=1, text=element_text(family = "serif", size=16),
+        axis.text=element_text(family = "serif", size=14)) +
+  
+  geom_abline(aes(intercept=0, slope=1), colour='grey', alpha=0.5) +
+  
+  geom_point(mapping=aes(x=response, y=estimate, colour=Experiment, shape=Experiment), size=1.75, stroke=0.75, alpha=0.5) +
+
+  geom_errorbar(mapping=aes(x=response, xmin=responseCI_Low, xmax=responseCI_High,
+                            y=estimate, colour=Experiment), width=0, alpha=0.1) +
+
+  geom_errorbar(mapping=aes(x=response, y=estimate, ymin=lower, ymax=upper, colour=Experiment), width=0, alpha=0.1) +
+  
+  scale_colour_manual(values=mycolours[1:2], name="Experiment", guide=guide_legend(ncol = 2, position = 'top')) +
+  scale_shape_manual(values=c(4, 0), name="Experiment", guide=guide_legend(ncol = 2, position = 'top')) +
+
+  scale_x_continuous(breaks=seq(-2, 10, by=1)) +
+  scale_y_continuous(breaks=seq(-2, 10, by=1)) +
+  
+  coord_cartesian(xlim=c(-1.5, 9.5), ylim=c(-0.5, 10.5), expand=FALSE) +
+  
+  labs(x="Median change in annoyance (test)", y="Predicted median annoyance increase") +
+  
+  ggplot2::annotate("text", x=-0.5, y=10, label=deparse(bquote(italic(R)^2 == .(sprintf("%.3f", (round(R2means, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
+  ggplot2::annotate("text", x=-0.5, y=9.25, label=deparse(bquote(italic(R)[CV]^2 == .(sprintf("%.3f", (round(R2_cv, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
+  ggplot2::annotate("text", x=-0.5, y=8.5, label=paste0("RMSE = ", sprintf("%.3f", round(eRMSE$rmse, 3))), family="serif", size=4, hjust = 0) +
+  ggplot2::annotate("text", x = -0.5, y = 7.75, label = paste0("RMSE[epsilon] == ", sprintf("%.3f", round(eRMSE$epsilon_rmse, 3))), 
+  family = "serif", size = 4, hjust = 0, parse = TRUE) +
+ggplot2::annotate("text", x = -0.5, y = 7, label = paste0("RMSE[CV] == ", sprintf("%.3f", round(RMSE_CV, 3))), 
+  family = "serif", size = 4, hjust = 0, parse = TRUE)
+
+if (saveplots){
+  
+  filename <- "DataMeld_dAnnoyMdn_PredMod_PACal_Ob"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=4, height=4.5, path=file.path(outFigPath, "svg"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=4, height=4.5, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
+
+```
+
+### difference metrics
+
+#### initial fit
+
+```{r}
+
+loud = "PartLoudSHMPowAvg"
+sharp = "PartSharpvBSHM05Ex"
+fluct = "dFluctECMA10Ex"
+rough = "dRoughECMA10Ex"
+tonal = "dTonalAwSHMInt05Ex"
+impuls = "dImpulsSHMAvg"
+
+max_S <- max(stimDataNoAmb[[sharp]])
+max_F <- max(stimDataNoAmb[[fluct]])
+max_R <- max(stimDataNoAmb[[rough]])
+max_M <- max(max_F, max_R)
+max_T <- max(stimDataNoAmb[[tonal]])
+max_I <- max(stimDataNoAmb[[impuls]])
+
+pr_b <- build_predictor(N = loud, components = list(
+  S = list(type = "power", x = sharp, threshold=TRUE,
+           theory=c(thr=1.75),
+           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0.001*max_S, pow = -2, thr=0)),
+  M = list(type = "mixed_power", x = c(fluct, rough),
+           theory = c(w = 2.18, pow = 0.4, mix = 0.6),
+           upper = c(w = 10*max_M, pow = 2), lower = c(w=0.001*max_M, pow = 0), fixed=c("mix")),
+  T = list(type = "power", x = tonal, theory = c(w = 6.41, pow = 0.52),
+           upper = c(w = 10*max_T, pow = 2), lower = c(w=0.001*max_T, pow = 0)),
+  I = list(type = "power", x = impuls, theory = c(pow = -1.334),
+           upper = c(w = 100*max_I, pow = 2), lower = c(w=0.001*max_I, pow = -1.5))))
+
+m_temp_dpa <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
+                      asymptotes = c(0, 10),
+                     predictor = pr_b, h = "log", sigmoid = "gompertz",
+                     linear = ~ I(log10(UASEvents)) + Experiment,
+                     default_bounds = list(z_intercept = c(-10, 10),
+                                           z_slope = c(0, 2), c = c(-5, 5)),
+                       n_seeds = 10, de_control = list(itermax = 400),
+                     seed = 1)
+
+```
+
+#### penalised refit
+
+```{r}
+
+pr_b <- build_predictor(N = loud, components = list(
+  S = list(type = "power", x = sharp, threshold=TRUE,
+           theory=c(thr=1.75),
+           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0.001*max_S, pow = -2, thr=0)),
+  M = list(type = "mixed_power", x = c(fluct, rough),
+           theory = c(w = 2.18, pow = 0.4, mix = 0.6),
+           upper = c(w = 10*max_M, pow = 2), lower = c(w=0.001*max_M, pow = 0), fixed=c("mix")),
+  T = list(type = "power", x = tonal, theory = c(w = 6.41, pow = 0.52),
+           upper = c(w = 10*max_T, pow = 2), lower = c(w=0.001*max_T, pow = 0)),
+  I = list(type = "power", x = impuls, theory = c(pow = -1.334),
+           upper = c(w = 100*max_I, pow = 2), lower = c(w=0.001*max_I, pow = -1.5))))
+
+sc <- c(w_M = 1.14, pow_M = 0.4,
+        w_T = 3.205, pow_T = 0.52,
+        w_I = 1, pow_I = 1.334, thr_S=3.5)
+
+sigma2 <- m_temp_dpa$stats$SSE / m_temp_dpa$stats$n
+
+m_dA10_dpa <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
+                        asymptotes = c(0, 10),
+                       predictor = pr_b, h = "log", sigmoid = "gompertz",
+                       linear = ~ I(log10(UASEvents)) + Experiment,
+                       penalty = 1.25 * sigma2, penalty_scale = sc,
+                       default_bounds = list(z_intercept = c(-10, 10),
+                                             z_slope = c(0, 2), c = c(-5, 5)),
+                       n_seeds = 10, de_control = list(itermax = 400),
+                       seed= 1)
+
+```
+
+#### generate deployment version
+
+```{r}
+
+m_dA10_dpa_deploy <- deploy_mean_model(m_dA10_dpa,
+                                     Experiment=0, coef_simplify=T, verbose=TRUE,
+                                     on_imprecise = 'decimal')
+
+```
+
+
+
+#### CV performance
+
+```{r}
+
+cv_m_dA10_dpa <- cv_mean_model(m_dA10_dpa_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           seed = 1, parallel = TRUE)
+
+compare_mean_models(m_dA9_pa=cv_m_dA9_pa, m_dA10_dpa=cv_m_dA10_dpa)
+
+```
+
+#### analyse deployment performance
+
+```{r}
+
+m_dA10_dpa_boot <- boot_mean_model(deployed=m_dA10_dpa_deploy, trial_data=subjDataNoAmb.med,
+                               cluster='PersonNum', response='dAnnoyance',
+                               stat = 'median', by = 'StimNum',
+                               strata = 'Experiment', resample = 'clusters',
+                               stimulus_strata = 'Experiment',
+                               response_transform = function(x) pmax(x, 0),
+                               jitter_step=1, interval = 'bc',
+                               jitter_rows = subjDataNoAmb.med[['Experiment']] == 1,
+                               recentre='mean', regrid=0.5, newdata = NULL,
+                               B = 2000, level = 0.95,
+                               prediction_intervals = FALSE, pi_draws = 10L,
+                               parallel = TRUE, seed = 999, verbose = TRUE)
+
+m_dA10_dpa_dep_predict <- m_dA10_dpa_deploy(stimDataNoAmb)
+
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian -
+                      m_dA10_dpa_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian -
+                                                        mean(stimDataNoAmb$dAnnoyanceMedian))^2)
+
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dA10_dpa_dep_predict,
+                     measured_target='dAnnoyanceMedian', measured_ci_low='dAnnoyanceMedianCI_Low',
+                     measured_ci_high='dAnnoyanceMedianCI_High', fitted='estimate')
+
+R2_cv <- subset(cv_m_dA10_dpa[['summary']], target=="deployed" & metric == "R2")['cv_mean']
+RMSE_CV <- subset(cv_m_dA10_dpa[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
+
+# using ggplot, plot the predicted fit against the responses in predictMeans
+ggplot(data=merge(m_dA10_dpa_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
+                  data.frame(Experiment = stimDataNoAmb[['Experiment']],
+                             StimNum = stimDataNoAmb[['StimNum']],
+                             response = stimDataNoAmb[['dAnnoyanceMedian']],
+                             responseCI_Low = stimDataNoAmb[['dAnnoyanceMedianCI_Low']],
+                             responseCI_High = stimDataNoAmb[['dAnnoyanceMedianCI_High']]),
+                  by = "StimNum")) +
+  theme(panel.grid = element_blank(), aspect.ratio=1, text=element_text(family = "serif", size=16),
+        axis.text=element_text(family = "serif", size=14)) +
+  
+  geom_abline(aes(intercept=0, slope=1), colour='grey', alpha=0.5) +
+  
+  geom_point(mapping=aes(x=response, y=estimate, colour=Experiment, shape=Experiment), size=1.75, stroke=0.75, alpha=0.5) +
+
+  geom_errorbar(mapping=aes(x=response, xmin=responseCI_Low, xmax=responseCI_High,
+                            y=estimate, colour=Experiment), width=0, alpha=0.1) +
+
+  geom_errorbar(mapping=aes(x=response, y=estimate, ymin=lower, ymax=upper, colour=Experiment), width=0, alpha=0.1) +
+  
+  scale_colour_manual(values=mycolours[1:2], name="Experiment", guide=guide_legend(ncol = 2, position = 'top')) +
+  scale_shape_manual(values=c(4, 0), name="Experiment", guide=guide_legend(ncol = 2, position = 'top')) +
+
+  scale_x_continuous(breaks=seq(-2, 10, by=1)) +
+  scale_y_continuous(breaks=seq(-2, 10, by=1)) +
+  
+  coord_cartesian(xlim=c(-1.5, 9.5), ylim=c(-0.5, 10.5), expand=FALSE) +
+  
+  labs(x="Median change in annoyance (test)", y="Predicted median annoyance increase") +
+  
+  ggplot2::annotate("text", x=-0.5, y=10, label=deparse(bquote(italic(R)^2 == .(sprintf("%.3f", (round(R2means, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
+  ggplot2::annotate("text", x=-0.5, y=9.25, label=deparse(bquote(italic(R)[CV]^2 == .(sprintf("%.3f", (round(R2_cv, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
+  ggplot2::annotate("text", x=-0.5, y=8.5, label=paste0("RMSE = ", sprintf("%.3f", round(eRMSE$rmse, 3))), family="serif", size=4, hjust = 0) +
+  ggplot2::annotate("text", x = -0.5, y = 7.75, label = paste0("RMSE[epsilon] == ", sprintf("%.3f", round(eRMSE$epsilon_rmse, 3))), 
+  family = "serif", size = 4, hjust = 0, parse = TRUE) +
+ggplot2::annotate("text", x = -0.5, y = 7, label = paste0("RMSE[CV] == ", sprintf("%.3f", round(RMSE_CV, 3))), 
+  family = "serif", size = 4, hjust = 0, parse = TRUE)
+
+if (saveplots){
+  
+  filename <- "DataMeld_dAnnoyMdn_PredMod_dPACal_Ob"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=4, height=4.5, path=file.path(outFigPath, "svg"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=4, height=4.5, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
+
+```
+
+### original metrics
+
+#### formula
+
+```{r}
+
+m_dA11a_f <- dAnnoyMedianOrdBetaScl ~ UASPsychAnnoyWidmann +
+  I(log10(UASEvents) - 0.105917955) + Experiment
+
+m_dA11a_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA11a_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA11b_f <- dAnnoyMedianOrdBetaScl ~ UASPsychAnnoyBoucher +
+  I(log10(UASEvents) - 0.105917955) + Experiment
+
+m_dA11b_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA11b_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA11c_f <- dAnnoyMedianOrdBetaScl ~ UASPsychAnnoyDi +
+  I(log10(UASEvents) - 0.105917955) + Experiment
+
+m_dA11c_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA11c_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA11d_f <- dAnnoyMedianOrdBetaScl ~ UASPsychAnnoyMore +
+  I(log10(UASEvents) - 0.105917955) + Experiment
+
+m_dA11d_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA11d_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA11e_f <- dAnnoyMedianOrdBetaScl ~ UASPsychAnnoyTorija +
+  I(log10(UASEvents) - 0.105917955) + Experiment
+
+m_dA11e_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA11e_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA11f_f <- dAnnoyMedianOrdBetaScl ~ UASPsychAnnoyWillemsen +
+  I(log10(UASEvents) - 0.105917955) + Experiment
+
+m_dA11f_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA11f_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+```
+
+#### fit and estimate parameters
+
+```{r}
+
+m_dA11a <- glmmTMB::glmmTMB(formula=m_dA11a_f, dispformula= ~ Experiment,
+                          data=m_dA11a_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA11a_deploy <- deploy_mean_model(m_dA11a,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA11b <- glmmTMB::glmmTMB(formula=m_dA11b_f, dispformula= ~ Experiment,
+                          data=m_dA11b_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA11b_deploy <- deploy_mean_model(m_dA11b,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA11c <- glmmTMB::glmmTMB(formula=m_dA11c_f, dispformula= ~ Experiment,
+                          data=m_dA11c_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA11c_deploy <- deploy_mean_model(m_dA11c,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA11d <- glmmTMB::glmmTMB(formula=m_dA11d_f, dispformula= ~ Experiment,
+                          data=m_dA11d_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA11d_deploy <- deploy_mean_model(m_dA11d,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA11e <- glmmTMB::glmmTMB(formula=m_dA11e_f, dispformula= ~ Experiment,
+                          data=m_dA11e_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA11e_deploy <- deploy_mean_model(m_dA11e,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA11f <- glmmTMB::glmmTMB(formula=m_dA11f_f, dispformula= ~ Experiment,
+                          data=m_dA11f_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA11f_deploy <- deploy_mean_model(m_dA11f,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+parameters::model_parameters(m_dA11a, dispersion=TRUE)
+parameters::model_parameters(m_dA11b, dispersion=TRUE)
+parameters::model_parameters(m_dA11c, dispersion=TRUE)
+parameters::model_parameters(m_dA11d, dispersion=TRUE)
+parameters::model_parameters(m_dA11e, dispersion=TRUE)
+parameters::model_parameters(m_dA11f, dispersion=TRUE)
+
+performance::compare_performance(m_dA11a, m_dA11b, m_dA11c,
+                                 m_dA11d, m_dA11e, m_dA11f)
+
+```
+
+#### compare CV performance
+
+```{r}
+
+cv_m_dA11a <- cv_mean_model(m_dA11a_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA11b <- cv_mean_model(m_dA11b_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA11c <- cv_mean_model(m_dA11c_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA11d <- cv_mean_model(m_dA11d_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA11e <- cv_mean_model(m_dA11e_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA11f <- cv_mean_model(m_dA11f_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+compare_mean_models(m_dA11a=cv_m_dA11a, m_dA11b=cv_m_dA11b,
+                    m_dA11c=cv_m_dA11c, m_dA11d=cv_m_dA11d,
+                    m_dA11e=cv_m_dA11e, m_dA11f=cv_m_dA11f)
+
+```
+
+#### generate deployment version
+
+```{r}
+
+m_dA11b_deploy <- deploy_mean_model(m_dA11b,
+                                     Experiment=0, coef_simplify=T, verbose=TRUE)
+
+```
+
+#### analyse deployment performance
+
+```{r}
+
+m_dA11b_boot <- boot_mean_model(deployed=m_dA11b_deploy, trial_data=subjDataNoAmb.med,
+                               cluster='PersonNum', response='dAnnoyance',
+                               stat = 'median', by = 'StimNum',
+                               strata = 'Experiment', resample = 'clusters',
+                               stimulus_strata = 'Experiment',
+                               response_transform = function(x) pmax(x, 0)/10,
+                               jitter_step=1, interval = 'bc',
+                               jitter_rows = subjDataNoAmb.med[['Experiment']] == 1,
+                               recentre='mean', regrid=0.5, newdata = NULL,
+                               B = 2000, level = 0.95,
+                               prediction_intervals = FALSE, pi_draws = 10L,
+                               parallel = TRUE, seed = 999, verbose = TRUE)
+
+m_dA11b_dep_predict <- transform_dAnnoyMd(m_dA11b_deploy(stimDataNoAmb))
+
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian -
+                      m_dA11b_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian -
+                                                      mean(stimDataNoAmb$dAnnoyanceMedian))^2)
+
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dA11b_dep_predict,
+                     measured_target='dAnnoyanceMedian', measured_ci_low='dAnnoyanceMedianCI_Low',
+                     measured_ci_high='dAnnoyanceMedianCI_High', fitted='estimate')
+
+R2_cv <- subset(cv_m_dA11b[['summary']], target=="deployed" & metric == "R2")['cv_mean']
+RMSE_CV <- subset(cv_m_dA11b[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
+
+# using ggplot, plot the predicted fit against the responses in predictMeans
+ggplot(data=merge(m_dA11b_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
+                  data.frame(Experiment = stimDataNoAmb[['Experiment']],
+                             StimNum = stimDataNoAmb[['StimNum']],
+                             response = stimDataNoAmb[['dAnnoyanceMedian']],
+                             responseCI_Low = stimDataNoAmb[['dAnnoyanceMedianCI_Low']],
+                             responseCI_High = stimDataNoAmb[['dAnnoyanceMedianCI_High']]),
+                  by = "StimNum")) +
+  theme(panel.grid = element_blank(), aspect.ratio=1, text=element_text(family = "serif", size=16),
+        axis.text=element_text(family = "serif", size=14)) +
+  
+  geom_abline(aes(intercept=0, slope=1), colour='grey', alpha=0.5) +
+  
+  geom_point(mapping=aes(x=response, y=estimate, colour=Experiment, shape=Experiment), size=1.75, stroke=0.75, alpha=0.5) +
+
+  geom_errorbar(mapping=aes(x=response, xmin=responseCI_Low, xmax=responseCI_High,
+                            y=estimate, colour=Experiment), width=0, alpha=0.1) +
+
+  geom_errorbar(mapping=aes(x=response, y=estimate, ymin=lower, ymax=upper, colour=Experiment), width=0, alpha=0.1) +
+  
+  scale_colour_manual(values=mycolours[1:2], name="Experiment", guide=guide_legend(ncol = 2, position = 'top')) +
+  scale_shape_manual(values=c(4, 0), name="Experiment", guide=guide_legend(ncol = 2, position = 'top')) +
+
+  scale_x_continuous(breaks=seq(-2, 10, by=1)) +
+  scale_y_continuous(breaks=seq(-2, 10, by=1)) +
+  
+  coord_cartesian(xlim=c(-1.5, 9.5), ylim=c(-0.5, 10.5), expand=FALSE) +
+  
+  labs(x="Median change in annoyance (test)", y="Predicted median annoyance increase") +
+  
+  ggplot2::annotate("text", x=-0.5, y=10, label=deparse(bquote(italic(R)^2 == .(sprintf("%.3f", (round(R2means, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
+  ggplot2::annotate("text", x=-0.5, y=9.25, label=deparse(bquote(italic(R)[CV]^2 == .(sprintf("%.3f", (round(R2_cv, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
+  ggplot2::annotate("text", x=-0.5, y=8.5, label=paste0("RMSE = ", sprintf("%.3f", round(eRMSE$rmse, 3))), family="serif", size=4, hjust = 0) +
+  ggplot2::annotate("text", x = -0.5, y = 7.75, label = paste0("RMSE[epsilon] == ", sprintf("%.3f", round(eRMSE$epsilon_rmse, 3))), 
+  family = "serif", size = 4, hjust = 0, parse = TRUE) +
+ggplot2::annotate("text", x = -0.5, y = 7, label = paste0("RMSE[CV] == ", sprintf("%.3f", round(RMSE_CV, 3))), 
+  family = "serif", size = 4, hjust = 0, parse = TRUE)
+
+if (saveplots){
+  
+  filename <- "DataMeld_dAnnoyMdn_PredMod_OrigPACal_Ob"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=4, height=4.5, path=file.path(outFigPath, "svg"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=4, height=4.5, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
+
+```
+
+### Delta original metrics
+
+#### formula
+
+```{r}
+
+m_dA12a_f <- dAnnoyMedianOrdBetaScl ~ dPsychAnnoyWidmann +
+  I(log10(UASEvents) - 0.105917955) + Experiment
+
+m_dA12a_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA12a_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA12b_f <- dAnnoyMedianOrdBetaScl ~ dPsychAnnoyBoucher +
+  I(log10(UASEvents) - 0.105917955) + Experiment
+
+m_dA12b_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA12b_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA12c_f <- dAnnoyMedianOrdBetaScl ~ dPsychAnnoyDi +
+  I(log10(UASEvents) - 0.105917955) + Experiment
+
+m_dA12c_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA12c_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA12d_f <- dAnnoyMedianOrdBetaScl ~ dPsychAnnoyMore +
+  I(log10(UASEvents) - 0.105917955) + Experiment
+
+m_dA12d_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA12d_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA12e_f <- dAnnoyMedianOrdBetaScl ~ dPsychAnnoyTorija +
+  I(log10(UASEvents) - 0.105917955) + Experiment
+
+m_dA12e_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA12e_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+m_dA12f_f <- dAnnoyMedianOrdBetaScl ~ dPsychAnnoyWillemsen + I(log10(UASEvents) - 0.105917955) + Experiment
+
+m_dA12f_d <- stimDataNoAmb[, c(StimNum='StimNum',
+                             all.vars(m_dA12f_f)), drop=FALSE] |>
+  dplyr::filter(!is.na(dAnnoyMedianOrdBetaScl))
+
+```
+
+#### fit and estimate parameters
+
+```{r}
+
+m_dA12a <- glmmTMB::glmmTMB(formula=m_dA12a_f, dispformula= ~ Experiment,
+                          data=m_dA12a_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA12a_deploy <- deploy_mean_model(m_dA12a,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA12b <- glmmTMB::glmmTMB(formula=m_dA12b_f, dispformula= ~ Experiment,
+                          data=m_dA12b_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA12b_deploy <- deploy_mean_model(m_dA12b,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA12c <- glmmTMB::glmmTMB(formula=m_dA12c_f, dispformula= ~ Experiment,
+                          data=m_dA12c_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA12c_deploy <- deploy_mean_model(m_dA12c,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA12d <- glmmTMB::glmmTMB(formula=m_dA12d_f, dispformula= ~ Experiment,
+                          data=m_dA12d_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA12d_deploy <- deploy_mean_model(m_dA12d,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA12e <- glmmTMB::glmmTMB(formula=m_dA12e_f, dispformula= ~ Experiment,
+                          data=m_dA12e_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA12e_deploy <- deploy_mean_model(m_dA12e,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+m_dA12f <- glmmTMB::glmmTMB(formula=m_dA12f_f, dispformula= ~ Experiment,
+                          data=m_dA12f_d,
+                          family=glmmTMB::ordbeta(link='logit'),
+                          control=glmmTMBctrl)
+
+m_dA12f_deploy <- deploy_mean_model(m_dA12f,
+                                   scaling_data = stimDataNoAmb,
+                                   Experiment=0, coef_simplify=T, verbose=FALSE)
+
+parameters::model_parameters(m_dA12a, dispersion=TRUE)
+parameters::model_parameters(m_dA12b, dispersion=TRUE)
+parameters::model_parameters(m_dA12c, dispersion=TRUE)
+parameters::model_parameters(m_dA12d, dispersion=TRUE)
+parameters::model_parameters(m_dA12e, dispersion=TRUE)
+parameters::model_parameters(m_dA12f, dispersion=TRUE)
+
+performance::compare_performance(m_dA12a, m_dA12b, m_dA12c,
+                                 m_dA12d, m_dA12e, m_dA12f)
+
+```
+
+#### compare CV performance
+
+```{r}
+
+cv_m_dA12a <- cv_mean_model(m_dA12a_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA12b <- cv_mean_model(m_dA12b_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA12c <- cv_mean_model(m_dA12c_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA12d <- cv_mean_model(m_dA12d_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA12e <- cv_mean_model(m_dA12e_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+cv_m_dA12f <- cv_mean_model(m_dA12f_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           inverse = function(p) 10 * p, seed = 1, parallel = TRUE)
+
+compare_mean_models(m_dA12a=cv_m_dA12a, m_dA12b=cv_m_dA12b,
+                    m_dA12c=cv_m_dA12c, m_dA12d=cv_m_dA12d,
+                    m_dA12e=cv_m_dA12e, m_dA12f=cv_m_dA12f)
+
+```
+
+#### generate deployment version
+
+```{r}
+
+m_dA12c_deploy <- deploy_mean_model(m_dA12c,
+                                     Experiment=0, coef_simplify=T, verbose=TRUE)
+
+```
+
+#### analyse deployment performance
+
+```{r}
+
+m_dA12c_boot <- boot_mean_model(deployed=m_dA12c_deploy, trial_data=subjDataNoAmb.med,
+                               cluster='PersonNum', response='dAnnoyance',
+                               stat = 'median', by = 'StimNum',
+                               strata = 'Experiment', resample = 'clusters',
+                               stimulus_strata = 'Experiment',
+                               response_transform = function(x) pmax(x, 0)/10,
+                               jitter_step=1, interval = 'bc',
+                               jitter_rows = subjDataNoAmb.med[['Experiment']] == 1,
+                               recentre='mean', regrid=0.5, newdata = NULL,
+                               B = 2000, level = 0.95,
+                               prediction_intervals = FALSE, pi_draws = 10L,
+                               parallel = TRUE, seed = 999, verbose = TRUE)
+
+m_dA12c_dep_predict <- transform_dAnnoyMd(m_dA12c_deploy(stimDataNoAmb))
+
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian -
+                      m_dA12c_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian -
+                                                      mean(stimDataNoAmb$dAnnoyanceMedian))^2)
+
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dA12c_dep_predict,
+                     measured_target='dAnnoyanceMedian', measured_ci_low='dAnnoyanceMedianCI_Low',
+                     measured_ci_high='dAnnoyanceMedianCI_High', fitted='estimate')
+
+R2_cv <- subset(cv_m_dA12c[['summary']], target=="deployed" & metric == "R2")['cv_mean']
+RMSE_CV <- subset(cv_m_dA12c[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
+
+# using ggplot, plot the predicted fit against the responses in predictMeans
+ggplot(data=merge(m_dA12c_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
+                  data.frame(Experiment = stimDataNoAmb[['Experiment']],
+                             StimNum = stimDataNoAmb[['StimNum']],
+                             response = stimDataNoAmb[['dAnnoyanceMedian']],
+                             responseCI_Low = stimDataNoAmb[['dAnnoyanceMedianCI_Low']],
+                             responseCI_High = stimDataNoAmb[['dAnnoyanceMedianCI_High']]),
+                  by = "StimNum")) +
+  theme(panel.grid = element_blank(), aspect.ratio=1, text=element_text(family = "serif", size=16),
+        axis.text=element_text(family = "serif", size=14)) +
+  
+  geom_abline(aes(intercept=0, slope=1), colour='grey', alpha=0.5) +
+  
+  geom_point(mapping=aes(x=response, y=estimate, colour=Experiment, shape=Experiment), size=1.75, stroke=0.75, alpha=0.5) +
+
+  geom_errorbar(mapping=aes(x=response, xmin=responseCI_Low, xmax=responseCI_High,
+                            y=estimate, colour=Experiment), width=0, alpha=0.1) +
+
+  geom_errorbar(mapping=aes(x=response, y=estimate, ymin=lower, ymax=upper, colour=Experiment), width=0, alpha=0.1) +
+  
+  scale_colour_manual(values=mycolours[1:2], name="Experiment", guide=guide_legend(ncol = 2, position = 'top')) +
+  scale_shape_manual(values=c(4, 0), name="Experiment", guide=guide_legend(ncol = 2, position = 'top')) +
+
+  scale_x_continuous(breaks=seq(-2, 10, by=1)) +
+  scale_y_continuous(breaks=seq(-2, 10, by=1)) +
+  
+  coord_cartesian(xlim=c(-1.5, 9.5), ylim=c(-0.5, 10.5), expand=FALSE) +
+  
+  labs(x="Median change in annoyance (test)", y="Predicted median annoyance increase") +
+  
+  ggplot2::annotate("text", x=-0.5, y=10, label=deparse(bquote(italic(R)^2 == .(sprintf("%.3f", (round(R2means, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
+  ggplot2::annotate("text", x=-0.5, y=9.25, label=deparse(bquote(italic(R)[CV]^2 == .(sprintf("%.3f", (round(R2_cv, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
+  ggplot2::annotate("text", x=-0.5, y=8.5, label=paste0("RMSE = ", sprintf("%.3f", round(eRMSE$rmse, 3))), family="serif", size=4, hjust = 0) +
+  ggplot2::annotate("text", x = -0.5, y = 7.75, label = paste0("RMSE[epsilon] == ", sprintf("%.3f", round(eRMSE$epsilon_rmse, 3))), 
+  family = "serif", size = 4, hjust = 0, parse = TRUE) +
+ggplot2::annotate("text", x = -0.5, y = 7, label = paste0("RMSE[CV] == ", sprintf("%.3f", round(RMSE_CV, 3))), 
+  family = "serif", size = 4, hjust = 0, parse = TRUE)
+
+if (saveplots){
+  
+  filename <- "DataMeld_dAnnoyMdn_PredMod_OrigdPACal_Ob"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=4, height=4.5, path=file.path(outFigPath, "svg"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=4, height=4.5, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
 
 ```
 
@@ -2977,45 +4124,58 @@ UASLAE_swp <- seq(min(stimDataNoAmb[['UASLAEMaxLR']]),
                            max(stimDataNoAmb[['UASLAEMaxLR']]),
                            length.out=20)
 
-grid_pred_1 <- insight::get_datagrid(x=subset(m_dHA0a_d,
-                                              select=-c(StimNum, dHighlyAnnoyedProp)),
-  by=list(UASLAEMaxLR=UASLAE_swp,
-          Experiment=0,
-          AmbientEnvCore=levels(stimDataNoAmb[['AmbientEnvCore']])),
-  factors='mode')
+grid_pred_1 <- expand.grid(UASLAEMaxLR=UASLAE_swp,
+                           UASEvents=1,
+                           AmbientEnvCore=levels(stimDataNoAmb[['AmbientEnvCore']]),
+                           stringsAsFactors=TRUE)
 
-grid_pred_2 <- insight::get_datagrid(x=subset(m_dHA0a_d,
-                                              select=-c(StimNum, dHighlyAnnoyedProp)),
-  by=list(UASLAEMaxLR=UASLAE_swp,
-          Experiment=0, UASEvents=c(1, 2, 3, 5, 9),
-          UASOperation=levels(stimDataNoAmb[['UASOperation']])),
-  factors='mode')
+grid_pred_2 <- expand.grid(UASLAEMaxLR=UASLAE_swp,
+                           UASEvents=sort(unique(stimDataNoAmb[['UASEvents']])),
+                           UASOperation="Overflight",
+                           stringsAsFactors=TRUE)
 
-grid_pred_3 <- insight::get_datagrid(x=subset(m_dHA0a_d,
-                                              select=-c(StimNum, dHighlyAnnoyedProp)),
-  by=list(UASLAEMaxLR=UASLAE_swp,
-          Experiment=0,
-          UASType=levels(stimDataNoAmb[['UASType']])),
-  factors='mode')
+grid_pred_3 <- expand.grid(UASLAEMaxLR=UASLAE_swp,
+                           UASType=levels(stimDataNoAmb[['UASType']]),
+                           stringsAsFactors=TRUE)
 
-grid_pred_4 <- insight::get_datagrid(x=subset(m_dHA0a_d,
-                                              select=-c(StimNum, dHighlyAnnoyedProp)),
-  by=list(UASLAEMaxLR=UASLAE_swp,
-          Experiment=0,
-          UASOperation=levels(stimDataNoAmb[['UASOperation']])),
-  factors='mode')
+grid_pred_4 <- expand.grid(UASLAEMaxLR=UASLAE_swp,
+                           UASEvents=1,
+                           UASOperation=levels(stimDataNoAmb[['UASOperation']]),
+                           stringsAsFactors=TRUE)
 
-m_dHA0a_bt_pred_1 <- predict(m_dHA0a_boot, newdata = grid_pred_1,
-                           model=m_dHA0a_deploy, target = 'deployed')
+grid_pred_5 <- data.frame(UASLAEMaxLR = UASLAE_swp,
+                          UASEvents = 1)
 
-m_dHA0a_bt_pred_2 <- predict(m_dHA0a_boot, newdata = grid_pred_2,
-                           model=m_dHA0a_deploy, target = 'deployed')
+m_dHA0a_bt_pred_1 <- predict(m_dHA0a_boot, newdata=grid_pred_1,
+                             model=m_dHA0a_deploy, target='original',
+                             marginal_over=c("UASType", "UASOperation",
+                                             "Experiment"))
 
-m_dHA0a_bt_pred_3 <- predict(m_dHA0a_boot, newdata = grid_pred_3,
-                           model=m_dHA0a_deploy, target = 'deployed')
+m_dHA0a_bt_pred_2 <- predict(m_dHA0a_boot, newdata=grid_pred_2,
+                             model=m_dHA0a_deploy, target='original',
+                             marginal_over=c("UASType", "AmbientEnvCore",
+                                             "Experiment"),
+                             marginal_data=subset(stimDataNoAmb,
+                                                  UASType != "M300"))
 
-m_dHA0a_bt_pred_4 <- predict(m_dHA0a_boot, newdata = grid_pred_4,
-                           model=m_dHA0a_deploy, target = 'deployed')
+m_dHA0a_bt_pred_3 <- predict(m_dHA0a_boot, newdata=grid_pred_3,
+                             model=m_dHA0a_deploy, target='original',
+                             marginal_over=c("UASEvents", "UASOperation",
+                                             "AmbientEnvCore", "Experiment"))
+
+m_dHA0a_bt_pred_4 <- predict(m_dHA0a_boot, newdata=grid_pred_4,
+                             model=m_dHA0a_deploy, target='original',
+                             marginal_over=c("UASType", "AmbientEnvCore",
+                                             "Experiment"))
+
+m_dHA0a_bt_pred_5 <- predict(m_dHA0a_boot, newdata=grid_pred_5,
+                             model=m_dHA0a_deploy, target='original',
+                             marginal_over=c("UASType", "UASOperation",
+                                             "AmbientEnvCore", "Experiment"))
+
+# save m12predEvt1 data to csv for further use
+write.csv(m_dHA0a_bt_pred_5[['predictions']], file=file.path(outDataPath, "m_dHA0a_bt_pred_lae_evt1.csv"), row.names=FALSE)
+
 
 m_dHA0a_dep_predict <- m_dHA0a_deploy(stimDataNoAmb)
 
@@ -3113,8 +4273,7 @@ p1 <- ggplot(data=m_dHA0a_bt_pred_1[['predictions']]) +
   labs(x=expression(paste("UAS"~italic(L)[AE]*","~dB)),
        y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
 
-p2 <- ggplot(data=subset(m_dHA0a_bt_pred_2[['predictions']],
-                         UASOperation == 'Overflight' & UASType != 'M300')) +
+p2 <- ggplot(data=m_dHA0a_bt_pred_2[['predictions']]) +
   theme(panel.grid = element_blank(), aspect.ratio=1.35,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14),
@@ -3124,7 +4283,7 @@ p2 <- ggplot(data=subset(m_dHA0a_bt_pred_2[['predictions']],
                                              colour=factor(UASEvents),
                                              shape=factor(UASEvents)),    
              size=1.5, alpha=0.4) +
-  
+
   geom_line(mapping=aes(x=UASLAEMaxLR, y=estimate, colour=factor(UASEvents)),
             linewidth=0.75) +
   geom_ribbon(mapping=aes(x=UASLAEMaxLR, ymin=lower, ymax=upper,
@@ -3145,40 +4304,8 @@ p2 <- ggplot(data=subset(m_dHA0a_bt_pred_2[['predictions']],
   labs(x=expression(paste("UAS"~italic(L)[AE]*","~dB)),
        y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
 
-p2 <- ggplot(data=subset(m_dHA0a_bt_pred_2[['predictions']],
-                         UASOperation == 'Overflight' & UASType != 'M300')) +
-  theme(panel.grid = element_blank(), aspect.ratio=1.35,
-        text=element_text(family = "serif", size=16),
-        axis.text=element_text(family = "serif", size=14),
-        axis.text.x=element_text(family = "serif", size=12)) +
-    
-  geom_point(data=stimDataNoAmb, mapping=aes(x=UASLAEMaxLR, y= dHighlyAnnoyedProp,
-                                             colour=factor(UASEvents),
-                                             shape=factor(UASEvents)),    
-             size=1.5, alpha=0.4) +
-  geom_line(mapping=aes(x=UASLAEMaxLR, y=estimate, colour=factor(UASEvents)),
-            linewidth=0.75) +
-  geom_ribbon(mapping=aes(x=UASLAEMaxLR, ymin=lower, ymax=upper,
-                          fill=factor(UASEvents)), alpha=0.2) +
 
-  
-  scale_colour_viridis_d(begin=0.2, end=0.8, direction=1, name="UAS events",
-                         guide=guide_legend(reverse=TRUE)) +
-  scale_fill_viridis(discrete=TRUE, begin=0.2, end=0.8, direction=1, name="UAS events",
-                     guide=guide_legend(reverse=TRUE)) +
-  scale_shape_manual(values=c(4, 5, 7, 8, 10),
-                     guide=guide_legend(title="UAS events", reverse=TRUE)) +
-
-  scale_x_continuous(breaks=seq(55, 90, by=5)) +
-  scale_y_continuous(breaks=seq(0, 1, by=0.1), labels=seq(0, 100, by=10)) +
-  
-  coord_cartesian(xlim=c(54.5, 87), ylim=c(-0.05, 1.05), expand=FALSE) +
-  
-  labs(x=expression(paste("UAS"~italic(L)[AE]*","~dB)),
-       y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
-
-
-p3 <- ggplot(data=subset(m_dHA0a_bt_pred_3[['predictions']])) +
+p3 <- ggplot(data=m_dHA0a_bt_pred_3[['predictions']]) +
   theme(panel.grid = element_blank(), aspect.ratio=1.35,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14),
@@ -5789,7 +6916,8 @@ ggplot(data=merge(m_dHA8e_boot[['predictions']][, c('StimNum', 'estimate', 'lowe
   
   coord_cartesian(xlim=c(-0.05, 1.05), ylim=c(-0.05, 1.05), expand=FALSE) +
   
-  labs(x=expression(paste("%"~Highly~annoyed~"|"~HA~"'"[amb]~"("~test~")")), y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb]))) +
+  labs(x=expression(paste("%"~Highly~annoyed~"|"~HA~"'"[amb]~"("~test~")")),
+       y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb]))) +
   
   ggplot2::annotate("text", x=0.05, y=1, label=deparse(bquote(italic(R)^2 == .(sprintf("%.3f", (round(R2means, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
   ggplot2::annotate("text", x=0.05, y=0.925, label=deparse(bquote(italic(R)[CV]^2 == .(sprintf("%.3f", (round(R2_cv, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
@@ -5885,6 +7013,300 @@ if (saveplots){
   unlink(paste(filename, ".pdf", sep=""))
 }
 
+
+```
+
+## Psychoacoustic annoyance
+
+### absolute metrics
+
+```{r}
+
+loud = "UASLoudECMAPowAvg"
+sharp = "UASSharpAurISO305Ex"
+fluct = "UASFluctECMA10Ex"
+rough = "UASRoughECMA10Ex"
+tonal = "UASTonalAwSHMInt05Ex"
+impuls = "UASImpulsSHMAvg"
+
+max_S <- max(stimDataNoAmb[[sharp]])
+max_F <- max(stimDataNoAmb[[fluct]])
+max_R <- max(stimDataNoAmb[[rough]])
+max_M <- max(max_F, max_R)
+max_T <- max(stimDataNoAmb[[tonal]])
+max_I <- max(stimDataNoAmb[[impuls]])
+
+pr_b <- build_predictor(N = loud, components = list(
+  S = list(type = "power", x = sharp, threshold=TRUE,
+           theory=c(thr=1.75),
+           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0.001*max_S, pow = -2, thr=1)),
+  M = list(type = "mixed_power", x = c(fluct, rough),
+           theory = c(w = 2.18, pow = 0.4, mix = 0.6),
+           upper = c(w = 10*max_M, pow = 2), lower = c(w=0.001*max_M, pow = 0.1), fixed=c("mix")),
+  T = list(type = "power", x = tonal, theory = c(w = 6.41, pow = 0.52),
+           upper = c(w = 10*max_T, pow = 2), lower = c(w=0.001*max_T, pow = 0.1)),
+  I = list(type = "power", x = impuls, theory = c(w=0.5, pow = -1.334),
+           upper = c(w = 10*max_I, pow = 2), lower = c(w=0.001*max_I, pow = -1.5))))
+
+sc <- c(w_M = 1.14, pow_M = 0.4,
+        w_T = 3.205, pow_T = 0.52,
+        w_I = 1, pow_I = 1.334, thr_S=3.5)
+
+sigma2 <- m_temp$stats$SSE / m_temp$stats$n
+
+m_dHA9_pa <- fit_nl_mean(stimDataNoAmb, response = "dHighlyAnnoyedProp",
+                        asymptotes = c(0, 1),
+                       predictor = pr_b, h = "log", sigmoid = "gompertz",
+                       linear = ~ I(log10(UASEvents)) + Experiment,
+                       penalty = 0.75 * sigma2, penalty_scale = sc,
+                       default_bounds = list(z_intercept = c(-10, 10),
+                                             z_slope = c(0, 2), c = c(-5, 5)),
+                       n_seeds = 10, de_control = list(itermax = 400),
+                       seed= 1)
+
+```
+#### generate deployment version
+
+```{r}
+
+m_dHA9_pa_deploy <- deploy_mean_model(m_dHA9_pa,
+                                     Experiment=0, coef_simplify=T, verbose=TRUE,
+                                     on_imprecise = 'decimal')
+
+```
+
+
+#### CV performance
+
+```{r}
+
+cv_m_dHA9_pa <- cv_mean_model(m_dHA9_pa_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           seed = 1, parallel = TRUE)
+
+```
+
+#### analyse deployment performance
+
+```{r}
+
+m_dHA9_pa_boot <- boot_mean_model(deployed=m_dHA9_pa_deploy, trial_data=subjDataNoAmb.med,
+                               cluster='PersonNum', response='dAnnoyance',
+                               stat = 'median', by = 'StimNum',
+                               strata = 'Experiment', resample = 'clusters',
+                               stimulus_strata = 'Experiment',
+                               jitter_step=1, interval = 'bc',
+                               jitter_rows = subjDataNoAmb.med[['Experiment']] == 1,
+                               recentre='mean', regrid=0.5, newdata = NULL,
+                               B = 2000, level = 0.95,
+                               prediction_intervals = FALSE, pi_draws = 10L,
+                               parallel = TRUE, seed = 999, verbose = TRUE)
+
+m_dHA9_pa_dep_predict <- m_dHA9_pa_deploy(stimDataNoAmb)
+
+R2means <- 1 - sum((stimDataNoAmb$dHighlyAnnoyedProp -
+                      m_dHA9_pa_dep_predict)^2)/sum((stimDataNoAmb$dHighlyAnnoyedProp -
+                                                      mean(stimDataNoAmb$dHighlyAnnoyedProp))^2)
+
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dHA9_pa_dep_predict,
+                     measured_target='dHighlyAnnoyedProp', measured_ci_low='dHighlyAnnoyedPropCI_Low',
+                     measured_ci_high='dHighlyAnnoyedPropCI_High', fitted='estimate')
+
+R2_cv <- subset(cv_m_dA9_pa[['summary']], target=="deployed" & metric == "R2")['cv_mean']
+RMSE_CV <- subset(cv_m_dA9_pa[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
+
+# using ggplot, plot the predicted fit against the responses in predictMeans
+ggplot(data=merge(m_dA9_pa_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
+                  data.frame(Experiment = stimDataNoAmb[['Experiment']],
+                             StimNum = stimDataNoAmb[['StimNum']],
+                             response = stimDataNoAmb[['dHighlyAnnoyedProp']],
+                             responseCI_Low = stimDataNoAmb[['dHighlyAnnoyedPropCI_Low']],
+                             responseCI_High = stimDataNoAmb[['dHighlyAnnoyedPropCI_High']]),
+                  by = "StimNum")) +
+  theme(panel.grid = element_blank(), aspect.ratio=1, text=element_text(family = "serif", size=16),
+        axis.text=element_text(family = "serif", size=14)) +
+  
+  geom_abline(aes(intercept=0, slope=1), colour='grey', alpha=0.5) +
+  
+  geom_point(mapping=aes(x=response, y=estimate, colour=Experiment, shape=Experiment), size=1.75, stroke=0.75, alpha=0.5) +
+
+  geom_errorbar(mapping=aes(x=response, xmin=responseCI_Low, xmax=responseCI_High,
+                            y=estimate, colour=Experiment), width=0, alpha=0.1) +
+
+  geom_errorbar(mapping=aes(x=response, y=estimate, ymin=lower, ymax=upper, colour=Experiment), width=0, alpha=0.1) +
+  
+  scale_colour_manual(values=mycolours[1:2], name="Experiment", guide=guide_legend(ncol = 2, position = 'top')) +
+  scale_shape_manual(values=c(4, 0), name="Experiment", guide=guide_legend(ncol = 2, position = 'top')) +
+
+  scale_x_continuous(breaks=seq(0, 1, by=0.1), labels=seq(0, 100, by=10)) +
+  scale_y_continuous(breaks=seq(0, 1, by=0.1), labels=seq(0, 100, by=10)) +
+  
+  coord_cartesian(xlim=c(-0.05, 1.05), ylim=c(-0.05, 1.05), expand=FALSE) +
+  
+  labs(x=expression(paste("%"~Highly~annoyed~"|"~HA~"'"[amb]~"("~test~")")),
+       y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb]))) +
+  
+  ggplot2::annotate("text", x=-0.5, y=10, label=deparse(bquote(italic(R)^2 == .(sprintf("%.3f", (round(R2means, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
+  ggplot2::annotate("text", x=-0.5, y=9.25, label=deparse(bquote(italic(R)[CV]^2 == .(sprintf("%.3f", (round(R2_cv, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
+  ggplot2::annotate("text", x=-0.5, y=8.5, label=paste0("RMSE = ", sprintf("%.3f", round(eRMSE$rmse, 3))), family="serif", size=4, hjust = 0) +
+  ggplot2::annotate("text", x = -0.5, y = 7.75, label = paste0("RMSE[epsilon] == ", sprintf("%.3f", round(eRMSE$epsilon_rmse, 3))), 
+  family = "serif", size = 4, hjust = 0, parse = TRUE) +
+ggplot2::annotate("text", x = -0.5, y = 7, label = paste0("RMSE[CV] == ", sprintf("%.3f", round(RMSE_CV, 3))), 
+  family = "serif", size = 4, hjust = 0, parse = TRUE)
+
+if (saveplots){
+  
+  filename <- "DataMeld_dHiAnnoy_PredMod_PACal_Ob"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=4, height=4.5, path=file.path(outFigPath, "svg"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=4, height=4.5, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
+
+```
+
+
+### difference metrics
+
+```{r}
+
+loud = "PartLoudSHMPowAvg"
+sharp = "PartSharpvBSHM05Ex"
+fluct = "dFluctECMA10Ex"
+rough = "dRoughECMA10Ex"
+tonal = "dTonalAwSHMAvg"
+impuls = "dImpulsSHMAvg"
+
+max_S <- max(stimDataNoAmb[[sharp]])
+max_F <- max(stimDataNoAmb[[fluct]])
+max_R <- max(stimDataNoAmb[[rough]])
+max_M <- max(max_F, max_R)
+max_T <- max(stimDataNoAmb[[tonal]])
+max_I <- max(stimDataNoAmb[[impuls]])
+
+pr_b <- build_predictor(N = loud, components = list(
+  S = list(type = "power", x = sharp, threshold=TRUE,
+           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0.001*max_S, pow = 0.1, thr=0)),
+  M = list(type = "mixed_power", x = c(fluct, rough),
+           theory = c(mix = 0.6),
+           upper = c(w = 10*max_M, pow = 2), lower = c(w=0.001*max_M, pow = 0.1), fixed=c("mix")),
+  T = list(type = "power", x = tonal,
+           upper = c(w = 10*max_T, pow = 2), lower = c(w=0.001*max_T, pow = 0.1)),
+  I = list(type = "power", x = impuls,
+           upper = c(w = 10*max_I, pow = 2), lower = c(w=0.001*max_I, pow = -1.5))))
+
+m_dA10_dpa <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
+                      asymptotes = c(0, 10),
+                     predictor = pr_b, h = "log", sigmoid = "gompertz",
+                     linear = ~ I(log10(UASEvents)) + Experiment,
+                     default_bounds = list(z_intercept = c(-10, 10),
+                                           z_slope = c(0, 2), c = c(-5, 5)))
+
+```
+#### generate deployment version
+
+```{r}
+
+m_dA10_dpa_deploy <- deploy_mean_model(m_dA10_dpa,
+                                     Experiment=0, coef_simplify=T, verbose=TRUE,
+                                     on_imprecise = 'decimal')
+
+```
+
+
+
+#### CV performance
+
+```{r}
+
+cv_m_dA10_dpa <- cv_mean_model(m_dA10_dpa_deploy, k = k_fold, reps = cv_reps,
+                           strata = 'Experiment', group = 'StimNum',
+                           seed = 1, parallel = TRUE)
+
+compare_mean_models(m_dA9_pa=cv_m_dA9_pa, m_dA10_dpa=cv_m_dA10_dpa)
+
+```
+
+#### analyse deployment performance
+
+```{r}
+
+m_dA10_dpa_boot <- boot_mean_model(deployed=m_dA10_dpa_deploy, trial_data=subjDataNoAmb.med,
+                               cluster='PersonNum', response='dAnnoyance',
+                               stat = 'median', by = 'StimNum',
+                               strata = 'Experiment', resample = 'clusters',
+                               stimulus_strata = 'Experiment',
+                               response_transform = function(x) pmax(x, 0),
+                               jitter_step=1, interval = 'bc',
+                               jitter_rows = subjDataNoAmb.med[['Experiment']] == 1,
+                               recentre='mean', regrid=0.5, newdata = NULL,
+                               B = 2000, level = 0.95,
+                               prediction_intervals = FALSE, pi_draws = 10L,
+                               parallel = TRUE, seed = 999, verbose = TRUE)
+
+m_dA10_dpa_dep_predict <- m_dA10_dpa_deploy(stimDataNoAmb)
+
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian -
+                      m_dA10_dpa_dep_predict)^2)/sum((stimDataNoAmb$dAnnoyanceMedian -
+                                                        mean(stimDataNoAmb$dAnnoyanceMedian))^2)
+
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m_dA10_dpa_dep_predict,
+                     measured_target='dAnnoyanceMedian', measured_ci_low='dAnnoyanceMedianCI_Low',
+                     measured_ci_high='dAnnoyanceMedianCI_High', fitted='estimate')
+
+R2_cv <- subset(cv_m_dA10_dpa[['summary']], target=="deployed" & metric == "R2")['cv_mean']
+RMSE_CV <- subset(cv_m_dA10_dpa[['summary']], target=="deployed" & metric == "RMSE")['cv_mean']
+
+# using ggplot, plot the predicted fit against the responses in predictMeans
+ggplot(data=merge(m_dA10_dpa_boot[['predictions']][, c('StimNum', 'estimate', 'lower', 'upper')],
+                  data.frame(Experiment = stimDataNoAmb[['Experiment']],
+                             StimNum = stimDataNoAmb[['StimNum']],
+                             response = stimDataNoAmb[['dAnnoyanceMedian']],
+                             responseCI_Low = stimDataNoAmb[['dAnnoyanceMedianCI_Low']],
+                             responseCI_High = stimDataNoAmb[['dAnnoyanceMedianCI_High']]),
+                  by = "StimNum")) +
+  theme(panel.grid = element_blank(), aspect.ratio=1, text=element_text(family = "serif", size=16),
+        axis.text=element_text(family = "serif", size=14)) +
+  
+  geom_abline(aes(intercept=0, slope=1), colour='grey', alpha=0.5) +
+  
+  geom_point(mapping=aes(x=response, y=estimate, colour=Experiment, shape=Experiment), size=1.75, stroke=0.75, alpha=0.5) +
+
+  geom_errorbar(mapping=aes(x=response, xmin=responseCI_Low, xmax=responseCI_High,
+                            y=estimate, colour=Experiment), width=0, alpha=0.1) +
+
+  geom_errorbar(mapping=aes(x=response, y=estimate, ymin=lower, ymax=upper, colour=Experiment), width=0, alpha=0.1) +
+  
+  scale_colour_manual(values=mycolours[1:2], name="Experiment", guide=guide_legend(ncol = 2, position = 'top')) +
+  scale_shape_manual(values=c(4, 0), name="Experiment", guide=guide_legend(ncol = 2, position = 'top')) +
+
+  scale_x_continuous(breaks=seq(-2, 10, by=1)) +
+  scale_y_continuous(breaks=seq(-2, 10, by=1)) +
+  
+  coord_cartesian(xlim=c(-1.5, 9.5), ylim=c(-0.5, 10.5), expand=FALSE) +
+  
+  labs(x="Median change in annoyance (test)", y="Predicted median annoyance increase") +
+  
+  ggplot2::annotate("text", x=-0.5, y=10, label=deparse(bquote(italic(R)^2 == .(sprintf("%.3f", (round(R2means, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
+  ggplot2::annotate("text", x=-0.5, y=9.25, label=deparse(bquote(italic(R)[CV]^2 == .(sprintf("%.3f", (round(R2_cv, 3)))))), family="serif", size=4, hjust = 0, parse=TRUE) +
+  ggplot2::annotate("text", x=-0.5, y=8.5, label=paste0("RMSE = ", sprintf("%.3f", round(eRMSE$rmse, 3))), family="serif", size=4, hjust = 0) +
+  ggplot2::annotate("text", x = -0.5, y = 7.75, label = paste0("RMSE[epsilon] == ", sprintf("%.3f", round(eRMSE$epsilon_rmse, 3))), 
+  family = "serif", size = 4, hjust = 0, parse = TRUE) +
+ggplot2::annotate("text", x = -0.5, y = 7, label = paste0("RMSE[CV] == ", sprintf("%.3f", round(RMSE_CV, 3))), 
+  family = "serif", size = 4, hjust = 0, parse = TRUE)
+
+if (saveplots){
+  
+  filename <- "DataMeld_dHiAnnoy_PredMod_dPACal_Ob"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=4, height=4.5, path=file.path(outFigPath, "svg"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=4, height=4.5, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
 
 ```
 

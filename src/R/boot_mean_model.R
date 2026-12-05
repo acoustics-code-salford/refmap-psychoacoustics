@@ -4,11 +4,12 @@ require(glmmTMB)        # glmmTMB models
 require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 
 # =============================================================================
-# boot_mean_model.R  (v15)
+# boot_mean_model.R  (v16.2)
 #
 # Cluster-bootstrap uncertainty intervals for a stimulus-level model that has
-# been deployed with deploy_mean_model(). Source deploy_mean_model.R (v17+)
-# first: this file uses its internal functions.
+# been deployed with deploy_mean_model(), or for a non-linear mean model fitted
+# with fit_nl_mean(). Source deploy_mean_model.R (v17+) or nl_mean_model.R
+# (v6.1+) first: this file uses their internal functions.
 #
 # -----------------------------------------------------------------------------
 # USAGE
@@ -23,15 +24,22 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #                   pi_dispersion = c("original", "replicate"), max_fail = 0.05,
 #                   allow_fixed_weights = FALSE,
 #                   resample = c("clusters", "crossed"), stimulus_strata = NULL,
-#                   verbose = TRUE)
+#                   average_over = NULL, verbose = TRUE)
 #
 # ARGUMENTS
 #   deployed   Object returned by deploy_mean_model() (v17+, which stores the
-#              model and the call's arguments). glmmTMB and glmgee models only.
-#              Its constants (e.g. Experiment = 0), centring/standardisation,
-#              factor contrast codes and frozen data-dependent terms are all
-#              reused. The stimulus-level data are taken
-#              from the model, so they are not an argument.
+#              model and the call's arguments) for a glmmTMB or glmgee model:
+#              its constants (e.g. a sum-coded factor at 0), centring/
+#              standardisation, factor contrast codes and frozen data-dependent
+#              terms are all reused. Or an nl_mean_model (fit_nl_mean()), or
+#              its deployment (deploy_mean_model() v18+, whose constants are then
+#              used: a factor at 0 = average_over, a factor at a level or a
+#              numeric linear-term variable at a value is substituted): each
+#              replicate is a local refit (nl_mean_refit(global = FALSE)) from
+#              the full-data estimates; fixed parameters stay fixed; replicates
+#              whose refit reports no convergence are kept and counted.
+#              Either way the stimulus-level data are taken from the model, so
+#              they are not an argument.
 #
 #   trial_data Long-format trial-level data, one row per trial. Must contain the
 #              columns named in cluster, response, by and strata.
@@ -39,8 +47,8 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #   cluster    Name of the column identifying the resampling unit (e.g. the
 #              participant ID). Each distinct value is one unit and all of its
 #              trials travel together. No missing values. A person with the SAME
-#              ID in several experiments is one cluster; if IDs were reused for
-#              DIFFERENT people across experiments, make them unique first (the
+#              ID in several strata is one cluster; if IDs were reused for
+#              DIFFERENT people across strata, make them unique first (the
 #              printed strata sizes show how many clusters span several strata).
 #
 #   response   Trial-level column to aggregate, on the scale whose median/mean
@@ -63,7 +71,7 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #
 #   strata     NULL (default) or column name(s) in trial_data. Each cluster's
 #              stratum is the set of values it has across its trials (e.g.
-#              "1", "2" or "1 + 2" for strata = "Experiment"), and every stratum
+#              "A", "B" or "A + B" for a two-level column), and every stratum
 #              keeps its original number of clusters in each replicate. Use it
 #              when group sizes were fixed by design.
 #
@@ -79,7 +87,9 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #
 #   newdata    Data frame of raw predictor values: the deployed function's
 #              required inputs (attr(deployed, "free_vars")). The deployment's
-#              constants are applied. Default: the model's stimulus-level data.
+#              constants are applied. nl_mean_model: the predictor's columns and
+#              the linear terms' variables, except those in average_over.
+#              Default: the model's stimulus-level data.
 #
 #   B          Number of bootstrap replicates (default 2000). Percentile limits
 #              with B below ~1000 are imprecise; use small B only for testing.
@@ -91,7 +101,9 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #              value (a panel aggregate like those fitted): glmmTMB ordbeta, beta
 #              or gaussian models without random effects. The dispersion is
 #              evaluated with the deployment's constants (a factor fixed at a
-#              contrast code is averaged on the log-dispersion scale).
+#              contrast code is averaged on the log-dispersion scale). Not
+#              available for nl_mean_model fits (least squares: no response
+#              distribution).
 #
 #   pi_draws   Draws per replicate per newdata row for the prediction intervals
 #              (default 10); pooled over replicates. Memory: about
@@ -107,7 +119,7 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #
 #   back_transform
 #              TRUE (default): predictions are returned on the scale of the
-#              aggregated trial response (e.g. median dAnnoyance), by inverting
+#              aggregated trial response (e.g. the median rating), by inverting
 #              g(x) = formula LHS evaluated on response_transform(x). g is
 #              examined over the trial response's range: flat ends (clipping)
 #              are allowed and reported; an affine g is inverted exactly (expected
@@ -122,7 +134,7 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #              the bootstrap misstates their variability and bias. jitter_rows:
 #              NULL (default, off), TRUE (all rows), a logical vector (one per
 #              trial row) or the name of a logical column marking the
-#              discrete-scale trials (e.g. Experiment 1). jitter_step: grid step
+#              discrete-scale trials (e.g. one experiment's). jitter_step: grid step
 #              (1 for integer ratings). jitter_bw: jitter SD as a fraction of the
 #              step (0.25). In each replicate the marked resampled values are
 #              shrunk towards their stimulus's original aggregate by
@@ -186,9 +198,18 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #              resample = "crossed" only. NULL (default) or column name(s) in the
 #              model's stimulus-level data; stimulus rows are resampled within
 #              these strata, each keeping its original number of rows. Use it for
-#              stimulus sets fixed by design, e.g. "Experiment": without it a
-#              replicate can lose a whole experiment's stimuli (its factor level),
-#              and such refits fail.
+#              stimulus sets fixed by design (e.g. the column identifying the
+#              experiment): without it a replicate can lose a whole group's
+#              stimuli (its factor level), and such refits fail.
+#
+#   average_over
+#              nl_mean_model only (a deployed nl model takes it from its
+#              constants). NULL (default) or variable(s) of the model's
+#              linear terms whose model-matrix columns are set to 0 in the
+#              predictions (with sum-to-zero contrasts: the average over their
+#              levels on the z scale; the counterpart of deploying a glmmTMB
+#              model with a sum-coded factor at 0). newdata then need not
+#              contain them.
 #
 #   verbose    Print progress and the summary.
 #
@@ -197,17 +218,20 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #                   original fit), bias (mean of replicates - estimate), p_below
 #                   (share of replicates below the estimate; 0.5 = centred), lower and
 #                   upper confidence limits, and pi_lower / pi_upper if requested.
+#                   The 'by' columns and the newdata inputs identify the rows.
 #                   On the aggregated trial response's scale (see back_transform).
 #   $coef_model     model coefficients (plus ordbeta cutpoints psi1/psi2 and, with
 #                   prediction intervals, dispersion coefficients): estimate,
 #                   bootstrap SE, bootstrap bias, percentile limits, notes.
 #   $coef_equation  coefficients of the deployed (printed) equation in raw units,
 #                   constants absorbed, unsimplified, on the eta scale (NOT
-#                   sign-reversed for logit).
+#                   sign-reversed for logit). NULL for nl_mean_model fits, whose
+#                   $coef_model lists the estimated parameters only.
 #   $replicates     matrices of replicate coefficients, cutpoints, dispersion
 #                   coefficients, eta and E (rows = newdata, cols = replicates).
 #   $failures       discarded replicates by reason, warnings raised during refits,
-#                   usable replicates without a positive-definite Hessian.
+#                   usable replicates without a positive-definite Hessian
+#                   (glmmTMB) or without reported convergence (nl_mean_model).
 #   $settings, $checks
 #
 # -----------------------------------------------------------------------------
@@ -221,6 +245,10 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #   appearing twice with the same aggregate; refit with the model's original call (formula, family, start,
 #   map, dispformula, control, ...); keep the conditional-model coefficients
 #   (and ordbeta cutpoints; dispersion coefficients for prediction intervals).
+#   nl_mean_model: refit with nl_mean_refit(global = FALSE), a bounded local
+#   polish from the full-data estimates, and keep all parameters; E[y] for
+#   newdata is the model's mean function at each replicate's parameters (no
+#   design-matrix checks apply).
 #
 #   Predictions use the DEPLOYED path (un-scaling, constants, contrast codes,
 #   frozen data-dependent terms) through a design matrix built once from
@@ -254,7 +282,8 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #   replicates without a positive-definite Hessian (kept), estimates whose
 #   replicate distribution is off-centre (share of replicates below the estimate
 #   outside 0.4-0.6; percentile limits are then shifted), unidentified ordbeta
-#   cutpoints, small B.
+#   cutpoints, small B. The 0.4-0.6 band is a fixed reporting threshold
+#   (a flag only; the limits are computed the same way regardless).
 #
 # INTERPRETATION
 #   * Confidence intervals: uncertainty from resampling clusters (participants),
@@ -293,24 +322,37 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #   versions). The back-transform inspects the transform on a grid: suitable for
 #   smooth transforms and clipping, not a general mathematical inverse.
 #
-# EXAMPLE
+# Written without an R runtime. Earlier versions have been run; the changes in
+# this version have not: try them on a small case (small B / k) first.
+#
+# EXAMPLES (column and object names are placeholders)
 #   source("deploy_mean_model.R"); source("boot_mean_model.R")
-#   dep <- deploy_mean_model(m_dA1, Experiment = 0,
-#                            centred_vars = list(UASLAEMaxLRScl = "UASLAEMaxLR"))
+#   dep <- deploy_mean_model(m1, Group = 0,
+#                            centred_vars = list(LevelScl = "Level"))
 #   future::plan(future::multisession, workers = 6)
-#   bt <- boot_mean_model(dep, trial_data = subjDataNoAmb.med, cluster = "PersonNum",
-#                         response = "dAnnoyance", stat = "median", by = "StimNum",
-#                         strata = "Experiment",
+#   bt <- boot_mean_model(dep, trial_data = trials, cluster = "PersonID",
+#                         response = "rating", stat = "median", by = "StimID",
+#                         strata = "Group",
 #                         response_transform = function(x) pmax(x, 0) / 10,
 #                         B = 2000, seed = 1, prediction_intervals = TRUE,
 #                         parallel = TRUE)
 #   bt; bt$predictions; bt$coef_model; bt$coef_equation
 #
+#   # non-linear mean model (nl_mean_model.R sourced; m_nl fitted with
+#   # linear = ~ ... + Group, Group sum-coded):
+#   bt_nl <- boot_mean_model(m_nl, trial_data = trials, cluster = "PersonID",
+#                            response = "rating", stat = "median", by = "StimID",
+#                            strata = "Group", average_over = "Group",
+#                            B = 2000, seed = 1, parallel = TRUE)
+#   predict(bt_nl, newdata = grid, model = m_nl)       # averaged over Group
+#   predict(bt_nl, newdata = grid_g, model = m_nl, target = "original")  # Group in grid_g
+#
 # -----------------------------------------------------------------------------
 # PREDICTIONS FROM AN EXISTING RUN: predict(bt, newdata, model, ...)
 #   predict(object, newdata = NULL, model, target = c("deployed", "original"),
 #           level = NULL, interval = NULL, prediction_intervals = FALSE,
-#           pi_draws = NULL, pi_dispersion = NULL, seed = NULL, ...)
+#           pi_draws = NULL, pi_dispersion = NULL, seed = NULL,
+#           marginal_over = NULL, marginal_data = NULL)
 #
 #   Predictions with intervals for ANY newdata (stimuli, a counterfactual grid)
 #   from the replicates stored in a boot_mean_model() result, with no refitting.
@@ -320,21 +362,25 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #   re-running boot_mean_model() with the same seed and settings and this
 #   newdata (prediction-interval draws aside, which are random).
 #
-#   object    A boot_mean_model() result (v11+).
+#   object    A boot_mean_model() result (v11+; v16+ for nl_mean_model runs).
 #   newdata   Data frame of raw predictor values. NULL (default): the stimulus
 #             rows the model was fitted to.
 #             target = "deployed": the deployed function's inputs
 #               (attr(deployed, "free_vars")); the deployment's constants are
-#               applied (e.g. Experiment = 0), as in boot_mean_model().
+#               applied (e.g. a sum-coded factor at 0), as in boot_mean_model().
 #             target = "original": every variable of the original model in raw
-#               units, including those the deployment fixes (e.g. Experiment, as
+#               units, including those the deployment fixes (e.g. a group factor, as
 #               one of its levels): the original model's curve at those values,
-#               e.g. for one experiment.
+#               e.g. for one group.
 #   model     The deploy_mean_model() object the run was made from; it carries
 #             the original model (attr(, "model")) and the deployment, so it
 #             serves both targets. The run stores replicate coefficients but
 #             neither of these. Checked against the run: same coefficients and
-#             constants.
+#             constants. For an nl_mean_model run: that model; "deployed" then
+#             applies the run's average_over, "original" none (newdata must
+#             contain every linear-term variable). For a run from an nl
+#             deployment: that deployment (or the nl_mean_model, "original"
+#             only). No prediction intervals.
 #   target    "deployed" (default): the deployed function; "original": the
 #             original model without the deployment's constants; see newdata.
 #             For models with random effects, "original" is population-level
@@ -349,6 +395,27 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #   pi_draws, pi_dispersion
 #             NULL: as in the run (pi_draws 10 if the run had none).
 #   seed      For the prediction-interval draws only (RNG state restored).
+#   marginal_over
+#             NULL, or input variable(s) to average over (as marginaleffects does
+#             with empirical counterfactual grids): each newdata row is
+#             predicted at every combination of these variables that occurs in
+#             marginal_data, and the predictions are averaged, weighted by how
+#             often each combination occurs. The average is on the response
+#             (back-transformed) scale and is taken for the estimate and for
+#             every replicate, so the limits are those of the averaged
+#             quantity. The joint distribution is used (only combinations that
+#             occur, at their observed shares), not the product of the separate
+#             distributions. newdata's own columns of these variables, if any,
+#             are ignored (noted in print). A variable the deployment fixes
+#             (e.g. a sum-coded factor at 0) cannot be averaged with target =
+#             "deployed": use target = "original", which then needs no constant
+#             for it. No prediction intervals. Size: rows x combinations x
+#             replicates values are held in memory.
+#   marginal_data
+#             Data frame giving the distribution. NULL (default): the stimulus
+#             rows the model was fitted to (each stimulus counts once). Give
+#             trial-level data to weight combinations by number of ratings.
+#             Rows with missing values in marginal_over are dropped.
 #
 #   VALUE (class "boot_mean_predictions")
 #     $predictions  newdata's identifying columns, then estimate (original fit),
@@ -358,30 +425,31 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #                   intervals there reflect parameter uncertainty only, under
 #                   the model's assumed form).
 #     $replicates   E (back-transformed; rows = newdata, cols = replicates) and
-#                   eta: for contrasts between rows (e.g. experiment 1 minus
-#                   experiment 2 at the same predictor values), computed
+#                   eta (NULL for nl runs): for contrasts between rows (e.g.
+#                   group A minus group B at the same predictor values), computed
 #                   replicate by replicate; see the examples.
+#                   With marginal_over: one row per newdata row, averaged.
 #     $settings, $checks (design check against the deployed function, or
 #                   against glmmTMB's own linear predictor for target
 #                   "original"; skipped (NA) if the deployment froze
 #                   data-dependent terms, which glmmTMB would recompute).
 #
 #   EXAMPLES
-#     # 1. stimuli, each at its own experiment (model curve, not the deployment)
-#     p_stim <- predict(bt, newdata = stimDataNoAmb, model = dep, target = "original")
+#     # 1. stimuli, each at its own group level (model curve, not the deployment)
+#     p_stim <- predict(bt, newdata = stim, model = dep, target = "original")
 #
 #     # 2. a sweep over one predictor through the deployed equation, others fixed
-#     grid <- data.frame(LAELAF50diff = seq(-10, 20, by = 0.5),
-#                        UASEvents = 10,
-#                        UASTonalAwSHMInt05 = median(stimDataNoAmb$UASTonalAwSHMInt05))
+#     grid <- data.frame(Level = seq(-10, 20, by = 0.5),
+#                        Events = 10,
+#                        Tonality = median(stim$Tonality))
 #     # ... one column per name in attr(dep, "free_vars")
 #     p_grid <- predict(bt, newdata = grid, model = dep)
-#     ggplot2::ggplot(p_grid$predictions, ggplot2::aes(LAELAF50diff, estimate)) +
+#     ggplot2::ggplot(p_grid$predictions, ggplot2::aes(Level, estimate)) +
 #       ggplot2::geom_ribbon(ggplot2::aes(ymin = lower, ymax = upper), alpha = 0.3) +
 #       ggplot2::geom_line()
 #
-#     # 3. the same sweep for each experiment, and their difference with an interval
-#     grid_e <- rbind(cbind(grid, Experiment = "1"), cbind(grid, Experiment = "2"))
+#     # 3. the same sweep for each group, and their difference with an interval
+#     grid_e <- rbind(cbind(grid, Group = "A"), cbind(grid, Group = "B"))
 #     p_e <- predict(bt, newdata = grid_e, model = dep, target = "original")
 #     n <- nrow(grid)
 #     D <- p_e$replicates$E[1:n, ] - p_e$replicates$E[n + 1:n, ]      # replicate by replicate
@@ -390,11 +458,26 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #                          lower = apply(D, 1, quantile, 0.025, na.rm = TRUE),
 #                          upper = apply(D, 1, quantile, 0.975, na.rm = TRUE))
 #
+#     # 4. a sweep through the original model, averaged over the empirical mix of
+#     #    group, venue and source type (each stimulus counts once)
+#     p_m <- predict(bt, newdata = grid, model = dep, target = "original",
+#                    marginal_over = c("Group", "Venue", "Source"))
+#     p_m$settings$marginal_weights      # the combinations and their weights
+#
 #     # check: identical to a re-run with newdata (same seed and settings)
 #     # bt2 <- boot_mean_model(dep, ..., newdata = grid, seed = 1)
 #     # all.equal(bt2$predictions$lower, p_grid$predictions$lower)
 #
 # CHANGE LOG
+#   v16.2: predict(): marginal_over / marginal_data (predictions averaged over
+#        the empirical joint distribution of some inputs, replicate by
+#        replicate); unknown arguments now stop instead of being ignored.
+#   v16.1: nl deployments (deploy_mean_model() v18) accepted: their
+#        constants are applied to newdata (needs nl_mean_model.R v6.1).
+#   v16: nl_mean_model fits (fit_nl_mean()) accepted, with average_over; their
+#        replicates are local refits (non-converged ones kept and counted;
+#        changed parameter names discarded); predict() handles their runs.
+#        Placeholder names in the examples.
 #   v15: predict() method for boot_mean_model results: predictions and intervals
 #        for any newdata, deployed function or original model, from the stored
 #        replicates (no refitting).
@@ -478,49 +561,80 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
                             allow_fixed_weights = FALSE,
                             resample = c("clusters", "crossed"),
                             stimulus_strata = NULL,
+                            average_over = NULL,
                             verbose = TRUE) {
   
-  # ---- deploy_mean_model.R must be loaded ------------------------------------
-  internals <- c(".eval_eta", ".eval_eta_codes", ".apply_scaling", ".ensure_raw_columns", ".aligned_rows",
-                 ".code_weights", ".contrast_matrix", ".build_column_map", ".reduce_columns",
-                 ".expand_affine_pieces", ".unscale_reduced", ".format_piece_display", ".get_inverse_link")
-  miss_int <- internals[!vapply(internals, exists, logical(1), mode = "function")]
-  if (length(miss_int) > 0 || !exists(".DATA_SUMMARY_FNS")) {
-    stop("Source deploy_mean_model.R (v17+) before using boot_mean_model(); missing: ",
-         paste(c(miss_int, if (!exists(".DATA_SUMMARY_FNS")) ".DATA_SUMMARY_FNS"), collapse = ", "), call. = FALSE)
+  # an nl deployment (deploy_mean_model() v18) carries the nl_mean_model and its constants:
+  # factors at 0 -> average_over; factors at a level / numeric linear-term variables at a value
+  dep_nl <- inherits(deployed, "deployed_nl_mean_model")
+  is_nl <- dep_nl || inherits(deployed, "nl_mean_model")
+  nl_lvc <- list(); nl_nmc <- list()
+  if (dep_nl) {
+    if (!is.null(average_over)) stop("For a deployed nl model the averaging comes from the deployment (a factor constant of 0): do not give average_over.", call. = FALSE)
+    ni <- attr(deployed, "nl_info")
+    if (is.null(ni) || !inherits(attr(deployed, "model"), "nl_mean_model")) {
+      stop("The nl deployment lacks attr(, \"nl_info\") or attr(, \"model\"): re-run deploy_mean_model() (v18+).", call. = FALSE)
+    }
+    if (length(ni$average_over) > 0) average_over <- ni$average_over
+    nl_lvc <- ni$level_constants; nl_nmc <- ni$numeric_constants
   }
-  
-  # ---- Inputs from the deployed object -------------------------------------
-  if (!inherits(deployed, "deployed_mean_model")) stop("'deployed' must be an object returned by deploy_mean_model().", call. = FALSE)
-  model <- attr(deployed, "model")
-  if (is.null(model)) stop("The deployed object has no attr(, \"model\"): re-run deploy_mean_model() (v17 or later).", call. = FALSE)
-  cls <- if (inherits(model, "glmmTMB")) "glmmTMB" else if (inherits(model, "glmgee")) "glmgee" else if (inherits(model, "brmsfit")) "brmsfit" else class(model)[1]
-  if (cls == "brmsfit") {
-    stop("brms models are not supported: refitting a Bayesian model thousands of times is impractical, and its posterior already provides uncertainty intervals.", call. = FALSE)
-  }
-  if (!cls %in% c("glmmTMB", "glmgee")) stop(sprintf("Models of class '%s' are not supported (glmmTMB, glmgee).", cls), call. = FALSE)
-  if (cls == "glmmTMB" && length(tryCatch(glmmTMB::fixef(model)$zi, error = function(e) NULL)) > 0) {
-    stop("Zero-inflated models are not supported: E[y] and the prediction draws would need the zero-inflation component.", call. = FALSE)
-  }
-  
-  env <- environment(deployed)
-  needed <- c("spec", "scaling", "numeric_codes", "constants_levels", "constants_model", "eta_with_constants")
-  miss <- needed[!vapply(needed, exists, logical(1), envir = env, inherits = FALSE)]
-  if (length(miss) > 0) {
-    stop(sprintf("The deployed function's environment lacks: %s. Re-run deploy_mean_model() with the current version.", paste(miss, collapse = ", ")), call. = FALSE)
-  }
-  spec <- env$spec                       # frozen spec (data-dependent terms fixed)
-  scaling <- env$scaling
-  numeric_codes <- env$numeric_codes
-  constants_levels <- env$constants_levels
-  constants_model <- env$constants_model
-  inv_link <- .get_inverse_link(spec$link)
-  fam <- if (cls == "glmmTMB") spec$family_name else NA_character_
-  ordb <- identical(fam, "ordbeta")
-  psi0 <- if (ordb) spec$mean_info$psi else NULL
-  cf0 <- spec$coefficients               # names as in the frozen spec; order = model order
-  cf_names <- if (cls == "glmmTMB") names(glmmTMB::fixef(model)$cond) else rownames(model[["coefficients"]])
-  if (length(cf_names) != length(cf0)) stop("Coefficient count differs between the model and the deployed spec.", call. = FALSE)
+  if (!is.null(average_over) && !is_nl) stop("average_over applies to nl_mean_model objects only (glmmTMB models: deploy them).", call. = FALSE)
+  if (is_nl) {
+    # ---- non-linear mean model (nl_mean_model.R v5+) ----------------------------
+    nl_fns <- c("fit_nl_mean", "nl_mean_refit", "predict.nl_mean_model", ".nl_linear_matrix", ".nl_sigmoid",
+                ".nl_predictor", ".nl_mean", ".nl_check_average", ".nl_apply_constants")
+    miss_fn <- nl_fns[!vapply(nl_fns, exists, logical(1), mode = "function")]
+    if (length(miss_fn) > 0) stop("Source nl_mean_model.R (v6.1+) first; missing: ", paste(miss_fn, collapse = ", "), call. = FALSE)
+    model <- if (dep_nl) attr(deployed, "model") else deployed
+    cls <- "nl"
+    spec <- NULL; scaling <- list(); numeric_codes <- list(); constants_levels <- list(); constants_model <- list()
+    inv_link <- NULL; fam <- NA_character_; ordb <- FALSE; psi0 <- NULL
+    cf0 <- model$coefficients
+    cf_names <- names(cf0)
+  } else {
+    
+    # ---- deploy_mean_model.R must be loaded ------------------------------------
+    internals <- c(".eval_eta", ".eval_eta_codes", ".apply_scaling", ".ensure_raw_columns", ".aligned_rows",
+                   ".code_weights", ".contrast_matrix", ".build_column_map", ".reduce_columns",
+                   ".expand_affine_pieces", ".unscale_reduced", ".format_piece_display", ".get_inverse_link")
+    miss_int <- internals[!vapply(internals, exists, logical(1), mode = "function")]
+    if (length(miss_int) > 0 || !exists(".DATA_SUMMARY_FNS")) {
+      stop("Source deploy_mean_model.R (v17+) before using boot_mean_model(); missing: ",
+           paste(c(miss_int, if (!exists(".DATA_SUMMARY_FNS")) ".DATA_SUMMARY_FNS"), collapse = ", "), call. = FALSE)
+    }
+    
+    # ---- Inputs from the deployed object -------------------------------------
+    if (!inherits(deployed, "deployed_mean_model")) stop("'deployed' must be an object returned by deploy_mean_model().", call. = FALSE)
+    model <- attr(deployed, "model")
+    if (is.null(model)) stop("The deployed object has no attr(, \"model\"): re-run deploy_mean_model() (v17 or later).", call. = FALSE)
+    cls <- if (inherits(model, "glmmTMB")) "glmmTMB" else if (inherits(model, "glmgee")) "glmgee" else if (inherits(model, "brmsfit")) "brmsfit" else class(model)[1]
+    if (cls == "brmsfit") {
+      stop("brms models are not supported: refitting a Bayesian model thousands of times is impractical, and its posterior already provides uncertainty intervals.", call. = FALSE)
+    }
+    if (!cls %in% c("glmmTMB", "glmgee")) stop(sprintf("Models of class '%s' are not supported (glmmTMB, glmgee).", cls), call. = FALSE)
+    if (cls == "glmmTMB" && length(tryCatch(glmmTMB::fixef(model)$zi, error = function(e) NULL)) > 0) {
+      stop("Zero-inflated models are not supported: E[y] and the prediction draws would need the zero-inflation component.", call. = FALSE)
+    }
+    
+    env <- environment(deployed)
+    needed <- c("spec", "scaling", "numeric_codes", "constants_levels", "constants_model", "eta_with_constants")
+    miss <- needed[!vapply(needed, exists, logical(1), envir = env, inherits = FALSE)]
+    if (length(miss) > 0) {
+      stop(sprintf("The deployed function's environment lacks: %s. Re-run deploy_mean_model() with the current version.", paste(miss, collapse = ", ")), call. = FALSE)
+    }
+    spec <- env$spec                       # frozen spec (data-dependent terms fixed)
+    scaling <- env$scaling
+    numeric_codes <- env$numeric_codes
+    constants_levels <- env$constants_levels
+    constants_model <- env$constants_model
+    inv_link <- .get_inverse_link(spec$link)
+    fam <- if (cls == "glmmTMB") spec$family_name else NA_character_
+    ordb <- identical(fam, "ordbeta")
+    psi0 <- if (ordb) spec$mean_info$psi else NULL
+    cf0 <- spec$coefficients               # names as in the frozen spec; order = model order
+    cf_names <- if (cls == "glmmTMB") names(glmmTMB::fixef(model)$cond) else rownames(model[["coefficients"]])
+    if (length(cf_names) != length(cf0)) stop("Coefficient count differs between the model and the deployed spec.", call. = FALSE)
+  }   # end of deployed glmmTMB/glmgee inputs
   
   stat_fn <- if (is.function(stat)) stat else switch(match.arg(stat), median = stats::median, mean = mean)
   stat_label <- if (is.function(stat)) "user function" else match.arg(stat)
@@ -553,25 +667,41 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
   probs <- c((1 - level) / 2, 1 - (1 - level) / 2)
   
   # ---- Stimulus-level data and the response column ------------------------
-  if (!isTRUE(spec$data_is_raw) || !is.data.frame(spec$data)) {
-    stop("The model's stimulus-level data (with raw columns) could not be recovered by deploy_mean_model().", call. = FALSE)
-  }
-  stim_orig <- spec$data
-  idx0 <- .aligned_rows(spec)             # rows of the ORIGINAL data used by the model (before renaming rows)
-  stim <- .ensure_raw_columns(stim_orig, scaling)
-  rownames(stim) <- NULL
-  
-  f_full <- if (cls == "glmmTMB") stats::formula(model) else stats::formula(model[["terms"]])
-  target <- all.vars(f_full[[2]])
-  if (length(target) != 1L) {
-    stop(sprintf("The model's response (%s) uses %d data columns; only a single response column is supported.",
-                 paste(deparse(f_full[[2]]), collapse = ""), length(target)), call. = FALSE)
-  }
-  if (!target %in% names(stim)) stop(sprintf("Response column '%s' is not in the model's stimulus-level data.", target), call. = FALSE)
+  if (is_nl) {
+    if (isTRUE(prediction_intervals)) {
+      stop("Prediction intervals are not available for nl_mean_model fits (least squares: no response distribution to draw from).", call. = FALSE)
+    }
+    stim <- model$data
+    rownames(stim) <- NULL
+    idx0 <- model$rows
+    target <- model$spec$response
+    lhs <- as.name(target)
+    env_eval <- globalenv()
+  } else {
+    if (!isTRUE(spec$data_is_raw) || !is.data.frame(spec$data)) {
+      stop("The model's stimulus-level data (with raw columns) could not be recovered by deploy_mean_model().", call. = FALSE)
+    }
+    stim_orig <- spec$data
+    idx0 <- .aligned_rows(spec)             # rows of the ORIGINAL data used by the model (before renaming rows)
+    stim <- .ensure_raw_columns(stim_orig, scaling)
+    rownames(stim) <- NULL
+    
+    f_full <- if (cls == "glmmTMB") stats::formula(model) else stats::formula(model[["terms"]])
+    target <- all.vars(f_full[[2]])
+    if (length(target) != 1L) {
+      stop(sprintf("The model's response (%s) uses %d data columns; only a single response column is supported.",
+                   paste(deparse(f_full[[2]]), collapse = ""), length(target)), call. = FALSE)
+    }
+    if (!target %in% names(stim)) stop(sprintf("Response column '%s' is not in the model's stimulus-level data.", target), call. = FALSE)
+    lhs <- f_full[[2]]
+    env_eval <- tryCatch(environment(f_full), error = function(e) NULL)
+    if (!is.environment(env_eval)) env_eval <- globalenv()
+  }   # end of deployed-model stimulus data
   
   # ---- Trial-level data ----------------------------------------------------
   trial_data <- as.data.frame(trial_data)
-  model_vars <- all.vars(stats::formula(spec$terms))
+  model_vars <- if (is_nl) unique(c(model$spec$vars, if (!is.null(model$spec$lin_info)) all.vars(model$spec$lin_info$terms)))
+  else all.vars(stats::formula(spec$terms))
   if (is.null(by)) {
     by <- unique(vapply(model_vars, function(v) if (v %in% names(scaling)) scaling[[v]]$raw_name else v, character(1)))
     by_source <- "the model's predictor variables (raw names for centred/standardised ones)"
@@ -684,32 +814,53 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
   }
   
   # ---- Design matrices (deployed path) -------------------------------------
-  data_train <- .apply_scaling(stim, scaling)
-  X_train <- .boot_design(spec, data_train, list())
-  dev_train <- NA_real_
-  if (!is.null(idx0) && is.numeric(spec$fitted)) {
-    dev_train <- max(abs(as.numeric(X_train[idx0, , drop = FALSE] %*% cf0) - spec$fitted))
-    if (dev_train > 1e-7 * max(1, max(abs(spec$fitted)))) {
-      stop(sprintf("The training design matrix does not reproduce the model's own linear predictor (max|dev| = %.3g).", dev_train), call. = FALSE)
+  if (is_nl) {
+    dev_train <- NA_real_; dev_new <- NA_real_; X_new <- NULL; eta0 <- NULL
+    if (is.null(newdata)) newdata <- stim
+    newdata <- as.data.frame(newdata)
+    if (nrow(newdata) == 0L) stop("newdata has no rows.", call. = FALSE)
+    li <- model$spec$lin_info
+    if (!is.null(average_over)) {
+      if (is.null(li)) stop("average_over needs linear terms in the model.", call. = FALSE)
+      bad_av <- setdiff(average_over, all.vars(li$terms))
+      if (length(bad_av) > 0) stop(sprintf("average_over names variable(s) not in the linear terms: %s", paste(bad_av, collapse = ", ")), call. = FALSE)
+      .nl_check_average(li, average_over)
     }
-  }
-  
-  if (is.null(newdata)) newdata <- stim
-  newdata <- as.data.frame(newdata)
-  if (nrow(newdata) == 0L) stop("newdata has no rows.", call. = FALSE)
-  miss_nd <- setdiff(attr(deployed, "free_vars"), names(newdata))
-  if (length(miss_nd) > 0) stop(sprintf("newdata is missing required column(s): %s", paste(miss_nd, collapse = ", ")), call. = FALSE)
-  data_new <- .apply_scaling(newdata, scaling)
-  for (v in names(constants_levels)) {
-    data_new[[v]] <- if (!is.null(spec$xlevels[[v]])) as.character(constants_levels[[v]]) else constants_levels[[v]]
-  }
-  X_new <- .boot_design(spec, data_new, numeric_codes)
-  eta0 <- as.numeric(X_new %*% cf0)
-  eta_dep <- env$eta_with_constants(data_new)
-  dev_new <- max(abs(eta0 - eta_dep), na.rm = TRUE)
-  if (dev_new > 1e-7 * max(1, max(abs(eta_dep), na.rm = TRUE))) {
-    stop(sprintf("The prediction design matrix does not reproduce the deployed linear predictor (max|dev| = %.3g).", dev_new), call. = FALSE)
-  }
+    free_vars <- unique(c(model$spec$vars, if (!is.null(li)) setdiff(all.vars(li$terms), c(average_over, names(nl_lvc), names(nl_nmc)))))
+    miss_nd <- setdiff(free_vars, names(newdata))
+    if (length(miss_nd) > 0) stop(sprintf("newdata is missing required column(s): %s", paste(miss_nd, collapse = ", ")), call. = FALSE)
+    nd_eval <- if (is.null(li)) newdata else .nl_apply_constants(newdata, li, nl_lvc, nl_nmc)
+    L_new <- if (is.null(li)) NULL else .nl_linear_matrix(li, nd_eval, average_over)
+    E0_nl <- .nl_mean(cf0, nd_eval, L_new, model$spec)
+  } else {
+    data_train <- .apply_scaling(stim, scaling)
+    X_train <- .boot_design(spec, data_train, list())
+    dev_train <- NA_real_
+    if (!is.null(idx0) && is.numeric(spec$fitted)) {
+      dev_train <- max(abs(as.numeric(X_train[idx0, , drop = FALSE] %*% cf0) - spec$fitted))
+      if (dev_train > 1e-7 * max(1, max(abs(spec$fitted)))) {
+        stop(sprintf("The training design matrix does not reproduce the model's own linear predictor (max|dev| = %.3g).", dev_train), call. = FALSE)
+      }
+    }
+    
+    if (is.null(newdata)) newdata <- stim
+    newdata <- as.data.frame(newdata)
+    if (nrow(newdata) == 0L) stop("newdata has no rows.", call. = FALSE)
+    miss_nd <- setdiff(attr(deployed, "free_vars"), names(newdata))
+    if (length(miss_nd) > 0) stop(sprintf("newdata is missing required column(s): %s", paste(miss_nd, collapse = ", ")), call. = FALSE)
+    data_new <- .apply_scaling(newdata, scaling)
+    for (v in names(constants_levels)) {
+      data_new[[v]] <- if (!is.null(spec$xlevels[[v]])) as.character(constants_levels[[v]]) else constants_levels[[v]]
+    }
+    X_new <- .boot_design(spec, data_new, numeric_codes)
+    eta0 <- as.numeric(X_new %*% cf0)
+    eta_dep <- env$eta_with_constants(data_new)
+    dev_new <- max(abs(eta0 - eta_dep), na.rm = TRUE)
+    if (dev_new > 1e-7 * max(1, max(abs(eta_dep), na.rm = TRUE))) {
+      stop(sprintf("The prediction design matrix does not reproduce the deployed linear predictor (max|dev| = %.3g).", dev_new), call. = FALSE)
+    }
+    free_vars <- attr(deployed, "free_vars")
+  }   # end of deployed-model design
   
   # ---- Dispersion design (prediction intervals only) -----------------------
   X_disp <- NULL; disp0 <- NULL
@@ -732,26 +883,36 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
   }
   
   # ---- Refit call ------------------------------------------------------------
-  fit_call <- stats::getCall(model)
-  if (is.null(fit_call)) stop("Could not retrieve the model's call.", call. = FALSE)
-  has_offset_term <- tryCatch(!is.null(attr(stats::terms(f_full), "offset")), error = function(e) FALSE)
-  if (!is.null(fit_call$offset) || has_offset_term || any(grepl("offset(", deparse(f_full), fixed = TRUE))) {
-    stop("Models with an offset are not supported (the deployed linear predictor has no offset).", call. = FALSE)
-  }
-  has_weights <- !is.null(fit_call$weights)
-  if (has_weights && !isTRUE(allow_fixed_weights)) {
-    stop(paste0("The model has weights. They would be kept from the stimulus-level data, NOT recomputed for each replicate, ",
-                "which is only right for fixed design weights (not, e.g., numbers of responses or inverse variances). ",
-                "If they are fixed design weights, set allow_fixed_weights = TRUE."), call. = FALSE)
-  }
-  fit_call$data <- quote(.boot_data)
-  fit_call[[1]] <- if (cls == "glmmTMB") quote(glmmTMB::glmmTMB) else quote(glmtoolbox::glmgee)
-  env_eval <- tryCatch(environment(f_full), error = function(e) NULL)
-  if (!is.environment(env_eval)) env_eval <- globalenv()
-  free <- setdiff(unique(unlist(lapply(as.list(fit_call)[-1], all.vars))), c(names(stim), ".boot_data"))
-  ext <- list()
-  for (v in free) if (exists(v, envir = env_eval)) ext[[v]] <- get(v, envir = env_eval)
-  pkgs <- if (cls == "glmmTMB") "glmmTMB" else "glmtoolbox"
+  if (is_nl) {
+    w_spec <- model$spec$weights
+    has_weights <- !is.null(w_spec)
+    if (has_weights && !isTRUE(allow_fixed_weights)) {
+      stop(paste0("The model was fitted with weights. They would be kept from the stimulus-level data, NOT recomputed for each replicate ",
+                  "(e.g. 1 / (SE^2 + tau^2) from each resampled panel), which is only right for fixed design weights. ",
+                  "Refit unweighted, or set allow_fixed_weights = TRUE if they are fixed design weights."), call. = FALSE)
+    }
+    w_full <- NULL
+    if (identical(w_spec, "vector")) { w_full <- rep(NA_real_, nrow(stim)); w_full[model$rows] <- model$weights }
+  } else {
+    fit_call <- stats::getCall(model)
+    if (is.null(fit_call)) stop("Could not retrieve the model's call.", call. = FALSE)
+    has_offset_term <- tryCatch(!is.null(attr(stats::terms(f_full), "offset")), error = function(e) FALSE)
+    if (!is.null(fit_call$offset) || has_offset_term || any(grepl("offset(", deparse(f_full), fixed = TRUE))) {
+      stop("Models with an offset are not supported (the deployed linear predictor has no offset).", call. = FALSE)
+    }
+    has_weights <- !is.null(fit_call$weights)
+    if (has_weights && !isTRUE(allow_fixed_weights)) {
+      stop(paste0("The model has weights. They would be kept from the stimulus-level data, NOT recomputed for each replicate, ",
+                  "which is only right for fixed design weights (not, e.g., numbers of responses or inverse variances). ",
+                  "If they are fixed design weights, set allow_fixed_weights = TRUE."), call. = FALSE)
+    }
+    fit_call$data <- quote(.boot_data)
+    fit_call[[1]] <- if (cls == "glmmTMB") quote(glmmTMB::glmmTMB) else quote(glmtoolbox::glmgee)
+    free <- setdiff(unique(unlist(lapply(as.list(fit_call)[-1], all.vars))), c(names(stim), ".boot_data"))
+    ext <- list()
+    for (v in free) if (exists(v, envir = env_eval)) ext[[v]] <- get(v, envir = env_eval)
+    pkgs <- if (cls == "glmmTMB") "glmmTMB" else "glmtoolbox"
+  }   # end of deployed-model refit call
   
   # ---- Resamples (all random numbers drawn here, in the main session) -------
   if (!is.null(seed)) {
@@ -860,39 +1021,68 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
   # replicates would fail to refit, and discarding them would bias the
   # intervals. So all replicates are checked before any refitting, on the
   # response as the model sees it (formula LHS evaluated).
-  fam_check <- if (cls == "glmmTMB") fam else tryCatch(model[["family"]][["family"]], error = function(e) NA_character_)
-  lhs <- f_full[[2]]
+  fam_check <- if (is_nl) "nl" else if (cls == "glmmTMB") fam else tryCatch(model[["family"]][["family"]], error = function(e) NA_character_)
+  support_txt <- if (is_nl) sprintf("[%g, %g], the model's asymptotes", model$spec$asymptotes[1], model$spec$asymptotes[2]) else .boot_support_label(fam_check)
   pre <- vapply(seq_len(B), function(b) {
     sb <- stim
     sb[[target]] <- Y[, b]
     v <- suppressWarnings(as.numeric(eval(lhs, sb, env_eval)))
-    inside <- .boot_in_support(fam_check, v)
+    inside <- if (is_nl) v >= model$spec$asymptotes[1] & v <= model$spec$asymptotes[2] else .boot_in_support(fam_check, v)
     c(n_out = sum(!is.na(v) & !inside), lo = suppressWarnings(min(v, na.rm = TRUE)), hi = suppressWarnings(max(v, na.rm = TRUE)),
       n_na = sum(is.na(v)))
   }, numeric(4))
   if (any(pre["n_out", ] > 0)) {
     k <- sum(pre["n_out", ] > 0)
     stop(sprintf(paste0("In %d of %d replicates the re-aggregated response (as the model sees it, %s) falls outside what the '%s' ",
-                        "family accepts (%s); across replicates it ranges from %.4g to %.4g. Those refits would fail, and ",
+                        "model accepts (%s); across replicates it ranges from %.4g to %.4g. Those refits would fail, and ",
                         "discarding them would bias the intervals. The original data are within range, so the transform that ",
-                        "defines the response must also hold for resampled panels, e.g. response_transform = function(x) ",
-                        "pmax(x, 0) / 10 for a non-negative quantity that is the aggregate / 10."),
-                 k, B, paste(deparse(lhs), collapse = ""), fam_check, .boot_support_label(fam_check),
+                        "defines the response must also hold for resampled panels: give a response_transform that maps every ",
+                        "possible aggregate into that range (e.g. clipping with pmax()/pmin(), then the same rescaling as the stored response)."),
+                 k, B, paste(deparse(lhs), collapse = ""), fam_check, support_txt,
                  min(pre["lo", ]), max(pre["hi", ])), call. = FALSE)
   }
   Y_list <- lapply(seq_len(B), function(b) list(y = Y[, b], rows = if (is.null(stim_samples)) NULL else stim_samples[[b]]))
   
-  worker_args <- list(stim = stim, target = target, fit_spec = list(call = fit_call), ext = ext, cls = cls, fam = fam,
-                      cf_names = cf_names, X_train = X_train, want_disp = prediction_intervals)
   t0 <- Sys.time()
   if (verbose) cat(sprintf("Refitting %d bootstrap replicates (%s)...\n", B, if (parallel) "future.apply" else "serial"))
-  res <- if (parallel) {
-    if (!requireNamespace("future.apply", quietly = TRUE)) stop("parallel = TRUE needs the future.apply package.", call. = FALSE)
-    do.call(future.apply::future_lapply, c(list(X = Y_list, FUN = .boot_refit_one), worker_args,
-                                           list(future.packages = pkgs, future.seed = FALSE)))
+  if (is_nl) {
+    # local polish from the full-data estimates (nl_mean_refit, global = FALSE)
+    nl_boot_worker <- function(item, model, target, w_full, cf_names, fns = NULL) {
+      # parallel workers start empty: install the nl functions in the worker's global environment
+      if (!is.null(fns)) for (nm in names(fns)) assign(nm, fns[[nm]], envir = globalenv())
+      ws <- character(0)
+      d <- model$data
+      d[[target]] <- item$y
+      w <- w_full
+      if (!is.null(item$rows)) { d <- d[item$rows, , drop = FALSE]; if (!is.null(w)) w <- w[item$rows] }
+      tryCatch(withCallingHandlers({
+        fit <- nl_mean_refit(model, d, global = FALSE, weights = w)
+        cf <- fit$coefficients
+        # a resample can lose a factor level of the linear terms (different c_ columns)
+        if (!identical(names(cf), cf_names)) list(ok = FALSE, reason = "parameter names differ from the original model (e.g. a factor level missing from the resample)", warnings = ws)
+        else if (!all(is.finite(cf))) list(ok = FALSE, reason = "non-finite parameters", warnings = ws)
+        else list(ok = TRUE, cf = unname(cf), n_rows = fit$stats$n, converged = isTRUE(fit$converged), warnings = ws)
+      }, warning = function(wr) { ws <<- c(ws, conditionMessage(wr)); invokeRestart("muffleWarning") }),
+      error = function(e) list(ok = FALSE, reason = conditionMessage(e), warnings = ws))
+    }
+    res <- if (parallel) {
+      if (!requireNamespace("future.apply", quietly = TRUE)) stop("parallel = TRUE needs the future.apply package.", call. = FALSE)
+      future.apply::future_lapply(Y_list, nl_boot_worker, model = model, target = target, w_full = w_full, cf_names = cf_names,
+                                  fns = mget(nl_fns, envir = globalenv(), inherits = TRUE), future.seed = FALSE)
+    } else {
+      lapply(Y_list, nl_boot_worker, model = model, target = target, w_full = w_full, cf_names = cf_names)
+    }
   } else {
-    do.call(lapply, c(list(X = Y_list, FUN = .boot_refit_one), worker_args))
-  }
+    worker_args <- list(stim = stim, target = target, fit_spec = list(call = fit_call), ext = ext, cls = cls, fam = fam,
+                        cf_names = cf_names, X_train = X_train, want_disp = prediction_intervals)
+    res <- if (parallel) {
+      if (!requireNamespace("future.apply", quietly = TRUE)) stop("parallel = TRUE needs the future.apply package.", call. = FALSE)
+      do.call(future.apply::future_lapply, c(list(X = Y_list, FUN = .boot_refit_one), worker_args,
+                                             list(future.packages = pkgs, future.seed = FALSE)))
+    } else {
+      do.call(lapply, c(list(X = Y_list, FUN = .boot_refit_one), worker_args))
+    }
+  }   # end of deployed-model refits
   elapsed <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
   
   # ---- Collect -----------------------------------------------------------------
@@ -919,11 +1109,19 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
   n_rows <- vapply(res, function(r) if (is.null(r$n_rows)) NA_real_ else as.numeric(r$n_rows), numeric(1))
   design_dev <- vapply(res[ok], function(r) if (is.null(r$design_dev)) NA_real_ else as.numeric(r$design_dev), numeric(1))
   n_no_pd <- if (cls == "glmmTMB") sum(!vapply(res[ok], function(r) isTRUE(r$pdHess), logical(1))) else 0L
+  n_no_conv <- if (is_nl) sum(!vapply(res[ok], function(r) isTRUE(r$converged), logical(1))) else NA_integer_
   
   # ---- Predictions: E[y] for newdata -------------------------------------------
-  ETA <- X_new %*% t(CF)                                     # rows = newdata, cols = replicates
-  E <- .boot_mean_map(ETA, inv_link, PSI)
-  E0 <- as.numeric(.boot_mean_map(matrix(eta0, ncol = 1), inv_link, if (ordb) matrix(psi0, nrow = 1) else NULL))
+  if (is_nl) {
+    ETA <- NULL
+    E <- matrix(vapply(seq_len(nrow(CF)), function(b) .nl_mean(CF[b, ], nd_eval, L_new, model$spec), numeric(nrow(newdata))),
+                nrow = nrow(newdata))
+    E0 <- E0_nl
+  } else {
+    ETA <- X_new %*% t(CF)                                     # rows = newdata, cols = replicates
+    E <- .boot_mean_map(ETA, inv_link, PSI)
+    E0 <- as.numeric(.boot_mean_map(matrix(eta0, ncol = 1), inv_link, if (ordb) matrix(psi0, nrow = 1) else NULL))
+  }
   # ---- Back-transform to the scale of the aggregated trial response --------
   # The model's response is g(aggregate) = formula LHS evaluated on
   # response_transform(aggregate). Its inverse is applied to the predictions
@@ -962,12 +1160,16 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
     pred$pi_lower <- ci_P[, 1]
     pred$pi_upper <- ci_P[, 2]
   }
-  id_cols <- unique(c(intersect(by, names(newdata)), attr(deployed, "free_vars")))
+  id_cols <- unique(c(intersect(by, names(newdata)), free_vars))
   pred <- cbind(newdata[, id_cols, drop = FALSE], pred)
   
   # ---- Coefficient tables ----------------------------------------------------------
   est_model <- cf0; names(est_model) <- cf_names
   M_model <- CF
+  if (is_nl) {                       # estimated parameters only (fixed ones have no distribution)
+    est_model <- est_model[model$estimated]
+    M_model <- CF[, model$estimated, drop = FALSE]
+  }
   if (ordb) {
     est_model <- c(est_model, psi1 = psi0[1], psi2 = psi0[2])
     M_model <- cbind(M_model, psi1 = PSI[, 1], psi2 = PSI[, 2])
@@ -991,7 +1193,7 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
   coef_model$note[off_centre & coef_model$note == ""] <- "off-centre (p_below outside 0.4-0.6)"
   
   coef_equation <- NULL; EQ <- NULL
-  eq <- tryCatch({
+  eq <- if (is_nl) NULL else tryCatch({
     cmap <- .build_column_map(spec$terms, names(cf0), spec$data, spec$contrasts, spec$xlevels)
     eqf <- function(cf) .boot_equation_coefs(stats::setNames(as.numeric(cf), names(cf0)), cmap, constants_model, spec$data, scaling)
     e0 <- eqf(cf0)
@@ -1007,7 +1209,7 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
   }, error = function(e) e)
   if (inherits(eq, "error")) {
     if (verbose) cat(sprintf("Deployed-equation coefficient intervals unavailable: %s\n", conditionMessage(eq)))
-  } else {
+  } else if (!is.null(eq)) {
     coef_equation <- eq$tab
     EQ <- as.matrix(eq$M)
   }
@@ -1019,12 +1221,15 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
     replicates = list(coef = CF, psi = PSI, disp = DISP, eta = ETA, E = E, equation = EQ,
                       response_raw = Yraw[, ok, drop = FALSE], response_original = stats::setNames(raw0, stim_key)),
     failures = list(n_failed = B - n_ok, reasons = sort(table(reasons), decreasing = TRUE),
-                    warnings = warn_tab, n_without_pd_hessian = n_no_pd),
+                    warnings = warn_tab, n_without_pd_hessian = n_no_pd, n_not_converged = n_no_conv),
     settings = list(B = B, B_ok = n_ok, level = level, interval = interval, pi_dispersion = pi_dispersion, stat = stat_label,
                     cluster = cluster, n_clusters = length(ids), strata = strata,
                     strata_sizes = table(st), by = by, by_source = by_source, response = response,
-                    target = target, family = if (cls == "glmmTMB") fam else "glmgee",
-                    constants = attr(deployed, "constants"), back_transform = bt_info, smoothing = smooth_info,
+                    target = target, family = if (is_nl) paste0("nl:", model$spec$sigmoid) else if (cls == "glmmTMB") fam else "glmgee",
+                    constants = if (!is_nl || dep_nl) attr(deployed, "constants") else if (!is.null(average_over)) list(average_over = paste(average_over, collapse = ", ")) else list(),
+                    nl = is_nl, nl_deployed = dep_nl, nl_level_constants = nl_lvc, nl_numeric_constants = nl_nmc,
+                    average_over = average_over, free_vars = free_vars,
+                    back_transform = bt_info, smoothing = smooth_info,
                     prediction_intervals = prediction_intervals, pi_draws = pi_draws,
                     rows_per_replicate = range(n_rows, na.rm = TRUE), seed = seed,
                     parallel = parallel, elapsed_sec = elapsed,
@@ -1034,7 +1239,7 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
                     pred_off_centre = sum(is.finite(pred$p_below) & (pred$p_below < 0.4 | pred$p_below > 0.6))),
     checks = list(train_design_dev = dev_train, newdata_design_dev = dev_new,
                   replicate_design_dev_max = if (all(is.na(design_dev))) NA_real_ else max(design_dev, na.rm = TRUE),
-                  replicates_design_unchecked = sum(is.na(design_dev)))
+                  replicates_design_unchecked = if (is_nl) 0L else sum(is.na(design_dev)))
   )
   class(out) <- "boot_mean_model"
   if (verbose) print(out)
@@ -1400,8 +1605,12 @@ print.boot_mean_model <- function(x, digits = 4, ...) {
               s$stat, s$response, paste(s$by, collapse = " + "), s$by_source, s$target,
               paste(unique(s$rows_per_replicate), collapse = "-")))
   cat(sprintf("Intervals: %s, level %.3g.", if (s$interval == "bc") "bias-corrected percentile (BC)" else "percentile", s$level))
-  if (length(s$constants) > 0) cat(sprintf(" Predictions use the deployed constants (%s).",
-                                           paste(sprintf("%s = %s", names(s$constants), unlist(s$constants)), collapse = ", ")))
+  if (isTRUE(s$nl) && !isTRUE(s$nl_deployed)) {
+    if (length(s$average_over) > 0) cat(sprintf(" Predictions average over %s (its linear-term columns set to 0).", paste(s$average_over, collapse = ", ")))
+  } else if (length(s$constants) > 0) {
+    cat(sprintf(" Predictions use the deployed constants (%s).",
+                paste(sprintf("%s = %s", names(s$constants), unlist(s$constants)), collapse = ", ")))
+  }
   cat("\n")
   cat(sprintf("Back-transform of predictions: %s\n", s$back_transform$note))
   if (!is.null(s$smoothing)) {
@@ -1412,8 +1621,8 @@ print.boot_mean_model <- function(x, digits = 4, ...) {
                                                    sm$recentre, stats::median(abs(sm$shift[sm$shift != 0])), max(abs(sm$shift))) else ", not recentred",
                 if (!is.null(sm$regrid)) sprintf("; then stochastically rounded to a %.3g grid (mean-preserving)", sm$regrid) else ""))
   }
-  if (s$interval == "bc" && s$B_ok < 2000) {
-    cat(sprintf("  NOTE: only %d usable replicates; bias-corrected limits use more extreme quantiles and need B >= ~2000 (fine for testing).\n", s$B_ok))
+  if (s$interval == "bc" && s$B_ok < 1000) {
+    cat(sprintf("  NOTE: only %d usable replicates; bias-corrected limits use more extreme quantiles and need B of about 1000-2000 or more (fine for testing).\n", s$B_ok))
   } else if (s$B_ok < 1000) {
     cat(sprintf("  NOTE: only %d usable replicates; percentile limits are imprecise below ~1000 (fine for testing).\n", s$B_ok))
   }
@@ -1437,7 +1646,7 @@ print.boot_mean_model <- function(x, digits = 4, ...) {
                        "relative to the estimate. See the p_below and bias columns.\n"), nb, s$pred_off_centre))
   }
   
-  cat("\nModel coefficients (link scale):\n")
+  cat(if (isTRUE(s$nl)) "\nModel parameters (estimated ones):\n" else "\nModel coefficients (link scale):\n")
   print(format(x$coef_model, digits = digits), row.names = FALSE)
   if (!is.null(x$coef_equation)) {
     cat("\nDeployed-equation coefficients (raw units, constants absorbed, unsimplified; eta scale, i.e. NOT sign-reversed for logit):\n")
@@ -1460,6 +1669,10 @@ print.boot_mean_model <- function(x, digits = 4, ...) {
     cat("\nWarnings during refits (count over replicates, top 5):\n")
     print(utils::head(f$warnings, 5))
   }
+  if (isTRUE(f$n_not_converged > 0)) {
+    cat(sprintf("Usable replicates whose local refit did not report convergence: %d (%.0f%%); they are KEPT. If many, check the full-data fit and the bounds.\n",
+                f$n_not_converged, 100 * f$n_not_converged / s$B_ok))
+  }
   if (f$n_without_pd_hessian > 0) {
     unident <- any(grepl("^not identified", x$coef_model$note))
     share <- f$n_without_pd_hessian / s$B_ok
@@ -1474,10 +1687,102 @@ print.boot_mean_model <- function(x, digits = 4, ...) {
 # ---- Predictions from an existing run (no refitting) -------------------------
 predict.boot_mean_model <- function(object, newdata = NULL, model, target = c("deployed", "original"),
                                     level = NULL, interval = NULL, prediction_intervals = FALSE,
-                                    pi_draws = NULL, pi_dispersion = NULL, seed = NULL, ...) {
+                                    pi_draws = NULL, pi_dispersion = NULL, seed = NULL,
+                                    marginal_over = NULL, marginal_data = NULL, ...) {
   target <- match.arg(target)
   if (!inherits(object, "boot_mean_model")) stop("object must be a boot_mean_model() result.", call. = FALSE)
-  if (missing(model)) stop("Give model = the deploy_mean_model() object the run was made from.", call. = FALSE)
+  if (missing(model)) stop("Give model = the deploy_mean_model() object (or nl_mean_model) the run was made from.", call. = FALSE)
+  if (...length() > 0) {
+    nm <- names(list(...)); nm <- if (is.null(nm)) rep("", ...length()) else nm
+    stop(sprintf("Unknown argument(s): %s.", paste(ifelse(nm == "", "(unnamed)", nm), collapse = ", ")), call. = FALSE)
+  }
+  if (!is.null(marginal_over)) {
+    return(.boot_predict_marginal(object, newdata = newdata, model = model, target = target, level = level,
+                                  interval = interval, prediction_intervals = prediction_intervals,
+                                  marginal_over = marginal_over, marginal_data = marginal_data))
+  }
+  if (!is.null(marginal_data)) stop("marginal_data is used only with marginal_over.", call. = FALSE)
+  if (is.null(level)) level <- object$settings$level
+  if (!(is.numeric(level) && length(level) == 1L && level > 0 && level < 1)) stop("level must be a single number in (0, 1).", call. = FALSE)
+  interval <- if (is.null(interval)) object$settings$interval else match.arg(interval, c("percentile", "bc"))
+  probs <- c((1 - level) / 2, 1 - (1 - level) / 2)
+  
+  if (isTRUE(object$settings$nl)) {
+    # ---- run made from an nl_mean_model ----------------------------------------------
+    run_dep <- isTRUE(object$settings$nl_deployed)
+    if (inherits(model, "deployed_nl_mean_model")) {
+      if (!run_dep || !identical(attr(model, "constants"), object$settings$constants)) {
+        stop("The run was not made from this nl deployment (different constants, or made from the nl_mean_model itself).", call. = FALSE)
+      }
+      model <- attr(model, "model")
+    } else if (inherits(model, "nl_mean_model")) {
+      if (run_dep && target == "deployed") {
+        stop("This run was made from an nl deployment: give model = that deploy_mean_model() object (or target = \"original\").", call. = FALSE)
+      }
+    } else {
+      stop("This run was made from a non-linear mean model: give model = that nl_mean_model (or its deployment).", call. = FALSE)
+    }
+    if (isTRUE(prediction_intervals)) stop("Prediction intervals are not available for nl_mean_model runs.", call. = FALSE)
+    CF <- object$replicates$coef
+    est_run <- object$coef_model$estimate[match(model$estimated, object$coef_model$term)]
+    if (is.null(CF) || !identical(colnames(CF), names(model$coefficients)) || anyNA(est_run) ||
+        !isTRUE(all.equal(as.numeric(est_run), as.numeric(model$coefficients[model$estimated]), tolerance = 1e-8)) ||
+        (length(model$fixed) > 0 && !isTRUE(all.equal(as.numeric(CF[1, names(model$fixed)]), as.numeric(model$fixed))))) {
+      stop("The run's parameters do not match this model: it was not made from it.", call. = FALSE)
+    }
+    av <- if (target == "deployed") object$settings$average_over else NULL
+    lvc <- if (target == "deployed" && run_dep) object$settings$nl_level_constants else list()
+    nmc <- if (target == "deployed" && run_dep) object$settings$nl_numeric_constants else list()
+    li <- model$spec$lin_info
+    stim <- model$data
+    rows_used <- model$rows
+    if (is.null(newdata)) newdata <- stim[rows_used, , drop = FALSE]
+    newdata <- as.data.frame(newdata)
+    if (nrow(newdata) == 0L) stop("newdata has no rows.", call. = FALSE)
+    need <- unique(c(model$spec$vars, if (!is.null(li)) setdiff(all.vars(li$terms), c(av, names(lvc), names(nmc)))))
+    miss <- setdiff(need, names(newdata))
+    if (length(miss) > 0) stop(sprintf("newdata is missing required column(s): %s", paste(miss, collapse = ", ")), call. = FALSE)
+    if (!is.null(av)) .nl_check_average(li, av)
+    nd_eval <- if (is.null(li)) newdata else .nl_apply_constants(newdata, li, lvc, nmc)
+    L <- if (is.null(li)) NULL else .nl_linear_matrix(li, nd_eval, av)
+    E <- matrix(vapply(seq_len(nrow(CF)), function(b) .nl_mean(CF[b, ], nd_eval, L, model$spec), numeric(nrow(newdata))),
+                nrow = nrow(newdata))
+    E0 <- .nl_mean(model$coefficients, nd_eval, L, model$spec)
+    bt_info <- object$settings$back_transform
+    inv <- if (is.function(bt_info$inverse)) bt_info$inverse else identity
+    E_out <- matrix(inv(as.vector(E)), nrow = nrow(E))
+    E0_out <- inv(E0)
+    if (sum(is.finite(E) & !is.finite(E_out)) + sum(is.finite(E0) & !is.finite(E0_out)) > 0) {
+      stop("The run's back-transform gave non-finite values for these predictions.", call. = FALSE)
+    }
+    ci <- .boot_limits(E_out, E0_out, probs, interval)
+    pred <- data.frame(estimate = E0_out, bias = rowMeans(E_out, na.rm = TRUE) - E0_out,
+                       p_below = .boot_p_below(E_out, E0_out), lower = ci[, 1], upper = ci[, 2])
+    num_in <- need[vapply(need, function(v) v %in% names(stim) && is.numeric(stim[[v]]) && is.numeric(newdata[[v]]), logical(1))]
+    outside <- vapply(seq_len(nrow(newdata)), function(i) {
+      paste(num_in[vapply(num_in, function(v) {
+        r <- range(stim[[v]][rows_used], na.rm = TRUE)
+        x <- newdata[[v]][i]
+        is.finite(x) && (x < r[1] - 1e-9 * max(1, abs(r[1])) || x > r[2] + 1e-9 * max(1, abs(r[2])))
+      }, logical(1))], collapse = ", ")
+    }, character(1))
+    pred$outside_range <- outside
+    id_cols <- intersect(names(newdata), unique(c(object$settings$by, need)))
+    out <- list(
+      predictions = cbind(newdata[, id_cols, drop = FALSE], pred),
+      replicates = list(E = E_out, eta = NULL),
+      settings = list(target = target, level = level, interval = interval, B_ok = nrow(CF),
+                      resample = if (is.null(object$settings$resample)) "clusters" else object$settings$resample,
+                      constants = if (target != "deployed") NULL else if (run_dep) object$settings$constants else
+                        if (!is.null(av)) list(average_over = paste(av, collapse = ", ")) else NULL,
+                      back_transform = bt_info$type, prediction_intervals = FALSE,
+                      n_outside_range = sum(outside != "")),
+      checks = list(design_dev = NA_real_)
+    )
+    class(out) <- "boot_mean_predictions"
+    return(out)
+  }
+  
   if (!inherits(model, "deployed_mean_model")) stop("'model' must be the deploy_mean_model() object the run was made from.", call. = FALSE)
   fit0 <- attr(model, "model")
   if (is.null(fit0)) stop("The deployed object has no attr(, \"model\"): re-run deploy_mean_model() (v17 or later).", call. = FALSE)
@@ -1506,11 +1811,6 @@ predict.boot_mean_model <- function(object, newdata = NULL, model, target = c("d
   PSI <- object$replicates$psi
   psi0 <- if (ordb) spec$mean_info$psi else NULL
   if (ordb && is.null(PSI)) stop("object has no stored replicate cutpoints ($replicates$psi).", call. = FALSE)
-  
-  if (is.null(level)) level <- object$settings$level
-  if (!(is.numeric(level) && length(level) == 1L && level > 0 && level < 1)) stop("level must be a single number in (0, 1).", call. = FALSE)
-  interval <- if (is.null(interval)) object$settings$interval else match.arg(interval, c("percentile", "bc"))
-  probs <- c((1 - level) / 2, 1 - (1 - level) / 2)
   
   # ---- design for newdata -----------------------------------------------------------
   stim <- .ensure_raw_columns(spec$data, scaling)
@@ -1663,14 +1963,146 @@ predict.boot_mean_model <- function(object, newdata = NULL, model, target = c("d
   out
 }
 
+# ---- predictions averaged over the empirical distribution of some inputs -----------
+# Each newdata row is crossed with every combination of the marginal_over variables
+# that occurs in marginal_data; predictions (point estimate and every replicate) are
+# averaged within each newdata row, weighted by how often the combination occurs.
+.boot_predict_marginal <- function(object, newdata, model, target, level, interval, prediction_intervals,
+                                   marginal_over, marginal_data) {
+  if (isTRUE(prediction_intervals)) {
+    stop("Prediction intervals are not available with marginal_over (they would be mixtures over the combinations).", call. = FALSE)
+  }
+  if (!(is.character(marginal_over) && length(marginal_over) >= 1L && !anyNA(marginal_over) && !anyDuplicated(marginal_over))) {
+    stop("marginal_over must be distinct variable names.", call. = FALSE)
+  }
+  
+  # ---- the inputs this target reads, and the default data for the distribution -------
+  if (isTRUE(object$settings$nl)) {
+    m <- if (inherits(model, "deployed_nl_mean_model")) attr(model, "model") else model
+    if (!inherits(m, "nl_mean_model")) stop("This run was made from a non-linear mean model: give model = that nl_mean_model (or its deployment).", call. = FALSE)
+    li <- m$spec$lin_info
+    lin_vars <- if (is.null(li)) character(0) else all.vars(li$terms)
+    fixed_by_dep <- if (target == "deployed") {
+      unique(c(object$settings$average_over, names(object$settings$nl_level_constants), names(object$settings$nl_numeric_constants)))
+    } else character(0)
+    inputs <- setdiff(unique(c(m$spec$vars, lin_vars)), fixed_by_dep)
+    default_data <- m$data[m$rows, , drop = FALSE]
+    xlev <- if (is.null(li)) list() else li$xlevels
+  } else {
+    if (!inherits(model, "deployed_mean_model")) stop("'model' must be the deploy_mean_model() object the run was made from.", call. = FALSE)
+    env <- environment(model)
+    sc <- env$scaling
+    fixed_vars <- unique(c(names(env$constants_levels), names(env$numeric_codes)))
+    fixed_raw <- unname(vapply(fixed_vars, function(v) if (v %in% names(sc)) sc[[v]]$raw_name else v, character(1)))
+    fixed_by_dep <- if (target == "deployed") fixed_raw else character(0)
+    inputs <- unique(c(attr(model, "free_vars"), if (target == "original") fixed_raw))
+    stim <- .ensure_raw_columns(env$spec$data, sc)
+    idx0 <- .aligned_rows(env$spec)
+    default_data <- if (is.null(idx0)) stim else stim[idx0, , drop = FALSE]
+    xlev <- env$spec$xlevels
+  }
+  by_dep <- intersect(marginal_over, fixed_by_dep)
+  if (length(by_dep) > 0) {
+    stop(sprintf(paste0("%s fixed by the deployment for target = \"deployed\", so averaging over it would change nothing. ",
+                        "Use target = \"original\" to average over it with its empirical shares."),
+                 paste(sprintf("'%s' is", by_dep), collapse = " and ")), call. = FALSE)
+  }
+  not_in <- setdiff(marginal_over, inputs)
+  if (length(not_in) > 0) {
+    stop(sprintf("marginal_over names variable(s) the predictions do not use: %s (inputs: %s).",
+                 paste(not_in, collapse = ", "), paste(inputs, collapse = ", ")), call. = FALSE)
+  }
+  
+  # ---- empirical joint distribution of the marginal_over variables -------------------
+  md <- if (is.null(marginal_data)) default_data else as.data.frame(marginal_data)
+  miss_md <- setdiff(marginal_over, names(md))
+  if (length(miss_md) > 0) stop(sprintf("marginal_data is missing column(s): %s", paste(miss_md, collapse = ", ")), call. = FALSE)
+  md <- md[, marginal_over, drop = FALSE]
+  n_na <- sum(!stats::complete.cases(md))
+  md <- md[stats::complete.cases(md), , drop = FALSE]
+  if (nrow(md) == 0L) stop("marginal_data has no complete rows for the marginal_over variables.", call. = FALSE)
+  key <- do.call(paste, c(lapply(md, as.character), sep = "\r"))
+  tab <- table(key)
+  combos <- md[match(names(tab), key), , drop = FALSE]
+  rownames(combos) <- NULL
+  w <- as.numeric(tab) / sum(tab)
+  # factor values the model has no level for would give NA predictions
+  for (v in intersect(marginal_over, names(xlev))) {
+    bad <- setdiff(unique(as.character(combos[[v]])), xlev[[v]])
+    if (length(bad) > 0) {
+      stop(sprintf("marginal_data: '%s' has value(s) not among the model's levels (%s): %s", v,
+                   paste(xlev[[v]], collapse = ", "), paste(bad, collapse = ", ")), call. = FALSE)
+    }
+  }
+  
+  # ---- newdata crossed with the combinations -------------------------------------------
+  if (is.null(newdata)) stop("Give newdata (the rows to average over the marginal_over variables at).", call. = FALSE)
+  nd <- as.data.frame(newdata)
+  if (nrow(nd) == 0L) stop("newdata has no rows.", call. = FALSE)
+  replaced <- intersect(marginal_over, names(nd))
+  nd <- nd[, setdiff(names(nd), marginal_over), drop = FALSE]
+  n <- nrow(nd); k <- nrow(combos)
+  B_run <- NROW(object$replicates$coef)
+  if (as.numeric(n) * k * B_run > 1e8) {
+    warning(sprintf("%d rows x %d combinations x %d replicates: a large replicate matrix; consider fewer rows.", n, k, B_run),
+            call. = FALSE)
+  }
+  grp <- rep(seq_len(n), each = k)
+  long <- cbind(nd[grp, , drop = FALSE], combos[rep(seq_len(k), times = n), , drop = FALSE])
+  rownames(long) <- NULL
+  w_long <- rep(w, times = n)
+  
+  inner <- predict.boot_mean_model(object, newdata = long, model = model, target = target, level = level, interval = interval)
+  E_long <- inner$replicates$E
+  est_long <- inner$predictions$estimate
+  if (nrow(E_long) != nrow(long) || length(est_long) != nrow(long)) stop("Internal error: prediction rows do not match.", call. = FALSE)
+  
+  # ---- weighted averages within each newdata row, replicate by replicate -------------
+  E_avg <- rowsum(E_long * w_long, grp, reorder = TRUE)
+  est <- as.numeric(rowsum(est_long * w_long, grp, reorder = TRUE))
+  dimnames(E_avg) <- NULL
+  level <- inner$settings$level; interval <- inner$settings$interval
+  probs <- c((1 - level) / 2, 1 - (1 - level) / 2)
+  ci <- .boot_limits(E_avg, est, probs, interval)
+  pred <- data.frame(estimate = est, bias = rowMeans(E_avg, na.rm = TRUE) - est,
+                     p_below = .boot_p_below(E_avg, est), lower = ci[, 1], upper = ci[, 2])
+  flags <- split(inner$predictions$outside_range, grp)
+  pred$outside_range <- vapply(flags, function(f) paste(unique(unlist(strsplit(f[f != ""], ", ", fixed = TRUE))), collapse = ", "),
+                               character(1), USE.NAMES = FALSE)
+  id_cols <- setdiff(intersect(names(nd), names(inner$predictions)), names(pred))
+  
+  st <- inner$settings
+  st$n_outside_range <- sum(pred$outside_range != "")
+  st$marginal_over <- marginal_over
+  st$marginal_weights <- cbind(combos, weight = w)
+  st$marginal_n <- nrow(md)
+  st$marginal_n_dropped_na <- n_na
+  st$marginal_replaced <- replaced
+  st$marginal_data_default <- is.null(marginal_data)
+  out <- list(predictions = cbind(nd[, id_cols, drop = FALSE], pred),
+              replicates = list(E = E_avg, eta = NULL),
+              settings = st, checks = inner$checks)
+  class(out) <- "boot_mean_predictions"
+  out
+}
+
 print.boot_mean_predictions <- function(x, digits = 4, n = 10L, ...) {
   s <- x$settings
   cat("<boot_mean_predictions>\n")
   cat(sprintf("Target: %s. %d rows; %d replicates (%s resampling); %s %.0f%% intervals; back-transform: %s.\n",
               if (s$target == "deployed") sprintf("deployed function (constants: %s)",
-                                                  paste(sprintf("%s = %s", names(s$constants), unlist(s$constants)), collapse = ", "))
+                                                  if (length(s$constants) == 0) "none" else
+                                                    paste(sprintf("%s = %s", names(s$constants), unlist(s$constants)), collapse = ", "))
               else "original model at the given values (no deployment constants)",
               nrow(x$predictions), s$B_ok, s$resample, s$interval, 100 * s$level, s$back_transform))
+  if (length(s$marginal_over) > 0) {
+    cat(sprintf(paste0("Averaged over %s: %d combination(s), weighted by their shares in %s (%d rows%s); the average is ",
+                       "taken on the response scale, for the estimate and every replicate.%s\n"),
+                paste(s$marginal_over, collapse = ", "), nrow(s$marginal_weights),
+                if (isTRUE(s$marginal_data_default)) "the model's data" else "marginal_data", s$marginal_n,
+                if (s$marginal_n_dropped_na > 0) sprintf("; %d with missing values dropped", s$marginal_n_dropped_na) else "",
+                if (length(s$marginal_replaced) > 0) sprintf(" newdata's own %s ignored.", paste(s$marginal_replaced, collapse = ", ")) else ""))
+  }
   if (s$n_outside_range > 0) {
     cat(sprintf("%d row(s) outside the range of the model's data (see outside_range): intervals there assume the model's form holds.\n",
                 s$n_outside_range))

@@ -5131,7 +5131,6 @@ bayesplot::mcmc_pairs(brms::as_draws_matrix(mdA16), pars = c("b_Ilog10UASEvents"
                                off_diag_args=list(alpha=0.3, size=0.5))
 
 
-
 ```
 
 ### compare
@@ -9260,6 +9259,111 @@ if (savedata) {
 
 
 ```
+
+## Separated UAS type LAE-based models
+
+### split dataset
+
+```{r}
+
+subjDataNoAmb_t150 <- subset(subjDataNoAmb, UASType=='T150')
+subjDataNoAmb_h520 <- subset(subjDataNoAmb, UASType=='H520')
+
+```
+
+### mdA31_T150 formula
+
+```{r}
+
+mdA31_t150_pop_level <- c(mdA31_pop_level, "UASOperation*AmbientEnvCore", "UASProximity")
+
+mdA31_t150_grp_level_id <- c(mdA31_grp_level[['ID']], "UASOperation*AmbientEnvCore", "UASProximity")
+
+mdA31_t150_grp_level <- list(ID=mdA31_t150_grp_level_id,
+                             StimID=c())
+
+mdA31_t150_dpar_pop_level <- c(mdA31_dpar_pop_level, "UASOperation", "UASProximity")
+
+mdA31_t150_dpar_grp_level_id = mdA31_dpar_grp_level_id
+
+mdA31_t150_dpar_grp_level <- list(ID=mdA31_dpar_grp_level_id,
+                                  StimID=c())
+
+mdA31_t150formula <- build_bf(y = "dAnnoyanceOrdBetaScl",
+                              fixed = mdA31_t150_pop_level,
+                              re = mdA31_t150_grp_level,
+                              dpars = list(phi = list(fixed=mdA31_t150_dpar_pop_level,
+                                                      re = mdA31_t150_dpar_grp_level)))
+
+mdA31_t150Data <- subjDataNoAmb_t150[, all.vars(mdA31_t150formula$formula), drop=FALSE]
+
+```
+
+### run model
+
+```{r}
+
+priorsdA31_t150 <- c(
+  # mean model
+  brms::set_prior("normal(0, 0.5)", class = "b", dpar = "mu"),
+  derive_coef_priors(mdA31_t150formula, mdA31_t150Data, ordbeta(link = "logit"),
+                     mdA31_t150_pop_level, tier_priors_dA1, main_effects),
+  brms::set_prior("normal(0, 1)", class = "sd", lb = 0, dpar = "mu"),
+  brms::set_prior("normal(0, 1)", class = "Intercept", dpar = "mu"),
+  # scale model
+  # brms::set_prior(sprintf("lognormal(%.2f, 1)", phi_center), class = "phi"),
+  brms::set_prior("normal(0, 1)", class = "Intercept", dpar = "phi"),
+  brms::set_prior("normal(0, 1)", class = "b", dpar = "phi"),
+  brms::set_prior("normal(0, 1)", class = "sd", lb = 0, dpar = "phi"),
+  # cutpoints model
+  brms::set_prior(sprintf("normal(%.2f, 1)", kappa_center), class = "kappa"),
+  brms::set_prior(sprintf("normal(%.2f, 1.5)", xi_center), class = "xi")
+)
+
+
+tic()
+mdA31_t150Priors <- brms::brm(mdA31_t150formula,
+                 data=mdA31_t150Data,
+                 family=ordbeta(link='logit'),
+                 future=TRUE, backend='cmdstanr', init=0,
+                 prior=priorsdA31_t150, control=list(adapt_delta=0.95),
+                 sample_prior='only', seed=808,
+                 chains=chains, iter=2000, warmup=1000)
+toc()
+
+mdA31_t150PriorCheck <- brms::pp_check(mdA31_t150Priors, ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Mean change in annoyance")
+mdA31_t150PriorCheck
+
+tic()
+mdA31_t150 <- brms::brm(mdA31_t150formula, data=mdA15Data,
+                family=ordbeta(link='logit'),
+               future=TRUE, backend='cmdstanr', init=0,
+               prior = priorsdA31_t150, control=list(adapt_delta=0.95),
+               threads = threading(threads = 3, static = TRUE),  # check threads*chains = n_cores
+               seed=808, chains=chains, iter=2000, warmup=1000)
+toc()
+
+future::plan(future::multisession, workers = 6)
+
+tic()
+mdA31_t150 <- brms::add_criterion(mdA31_t150, criterion=c('loo', 'loo_R2'),
+                          cores=n_cores,
+                          reloo=reloo_flag,
+                          overwrite=TRUE,
+                          chains=2, iter=1500, warmup=750,  # check workers*chains = n_cores
+                          backend='cmdstanr',
+                          future_args=list(future.seed=TRUE))
+toc()
+
+mdA31_t150$criteria$loo_R2_summary <- as.data.frame(brms::loo_R2(mdA31_t150))
+mdA31_t150$criteria$bayes_R2_marginal <- as.data.frame(brms::bayes_R2(mdA31_t150, re_formula=NA))
+mdA31_t150$criteria$bayes_R2_conditional <- as.data.frame(brms::bayes_R2(mdA31_t150, re_formula=NULL))
+
+
+```
+
 
 # Save the workspace to file
 

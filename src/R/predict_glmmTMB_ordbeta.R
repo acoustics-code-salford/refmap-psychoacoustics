@@ -25,9 +25,9 @@ require(glmmTMB)
 # THE PROBLEM
 #   For ordbeta, glmmTMB's predict(type = "response") returns mu = linkinv(eta),
 #   the mean of the beta (continuous) component only. The expected response
-#   also includes the point masses at 0 and 1 (glmmTMB issue #1359; fix in PR
-#   #1373, unmerged at the time of writing; once merged, type = "response" will
-#   change meaning in glmmTMB itself):
+#   also includes the point masses at 0 and 1 (glmmTMB issue #1359; fix proposed
+#   in PR #1373, unmerged when this was written; check glmmTMB's NEWS, since
+#   once merged type = "response" changes meaning in glmmTMB itself):
 #
 #     P(y = 0)     = 1 - plogis(eta - psi1)
 #     P(y = 1)     = plogis(eta - psi2)
@@ -79,11 +79,13 @@ require(glmmTMB)
 #   If se.fit fails in glmmTMB's fast path ("Problem with these data entries:
 #   aggregate"), pass fast = FALSE; it is used for glmmTMB's own calls here.
 #
-# Not verified by execution (no R runtime was available when this was written).
+# Written without an R runtime. Run checks (v4, one ordbeta model): E[y] equal
+# to the closed form above; standard errors within a few per cent of an
+# independent delta-method calculation.
 #
-# Example
-#   E  <- predict.glmmTMB.ordbeta(m_dA1, newdata = nd, type = "response", re.form = NA)
-#   Es <- predict.glmmTMB.ordbeta(m_dA1, newdata = nd, type = "response", re.form = NA, se.fit = TRUE)
+# Example (m1: a glmmTMB ordbeta model; nd: new data)
+#   E  <- predict.glmmTMB.ordbeta(m1, newdata = nd, type = "response", re.form = NA)
+#   Es <- predict.glmmTMB.ordbeta(m1, newdata = nd, type = "response", re.form = NA, se.fit = TRUE)
 #   Es$fit; Es$se.fit
 # =============================================================================
 

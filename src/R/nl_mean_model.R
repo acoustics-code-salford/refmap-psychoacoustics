@@ -1,7 +1,7 @@
 require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of the fit)
 
 # =============================================================================
-# nl_mean_model.R  (v5)
+# nl_mean_model.R  (v6.2)
 #
 # Non-linear mean models for a bounded response, fitted by (optionally
 # weighted, optionally penalised) least squares: a global search by
@@ -16,7 +16,7 @@ require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of
 #
 #   h      "log" (default; A must stay > 0) or "identity";
 #   L_j    optional extra linear terms in z (columns of a model matrix from a
-#          one-sided formula, e.g. ~ I(log10(Events)) + Experiment);
+#          one-sided formula, e.g. ~ I(log10(Events)) + Group);
 #   G      a sigmoid on (0, 1):
 #            logistic   G(z) = 1 / (1 + exp(-z))
 #            gompertz   G(z) = exp(-exp(-z))
@@ -45,8 +45,10 @@ require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of
 #   pa_predictor(N, metrics, weight = c("loudness_power", "constant"))
 #   se_weights(se, tau = 0, floor_frac = 0.1)
 #   nl_tau(object, se, floor_frac = 0.1)
-#   nl_profile(object, param, values, global = FALSE)
-#   nl_mean_refit(object, data, global = object$spec$refit_global)
+#   nl_profile(object, param, values, global = FALSE, weights = NULL)
+#   nl_mean_refit(object, data, global = object$spec$refit_global, weights = NULL)
+#   predict(object, newdata = NULL, params = NULL, average_over = NULL,
+#           type = c("response", "z", "A"))
 #
 # ARGUMENTS (fit_nl_mean)
 #   data       Data frame (e.g. stimulus-level data). Rows with a missing value
@@ -69,9 +71,11 @@ require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of
 #              parameters. Used for fixed parameters, the penalty, and as the
 #              starting point of a local-only fit (global = FALSE).
 #   linear     NULL or a one-sided formula of extra linear terms in z, e.g.
-#              ~ I(log10(UASEvents) - 0.105917955) + Experiment. Its intercept
-#              is dropped. Factor contrasts are taken from the data (set them
-#              there, e.g. contr.sum for Experiment).
+#              ~ I(log10(Events) - 1) + Group. Its intercept is dropped. Factor
+#              contrasts are taken from the data (set them there, e.g. contr.sum
+#              for a factor to be averaged over later). The columns must not be
+#              collinear with the intercept (e.g. a factor with a level absent
+#              from the data): the fit stops.
 #   h          "log" (default) or "identity" (A enters z directly).
 #   sigmoid    "logistic" (default), "gompertz" or "richards".
 #   asymptotes Numeric c(lower, upper) (fixed); the response must lie within.
@@ -145,14 +149,22 @@ require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of
 #                 "mixed_power"    (w * ((1 - mix) * X1 + mix * X2) / N^pow)^2
 #                 "threshold_log"  (w * max(X - thr, 0) * log10(N + off))^2
 #       x       the column name(s): one, or two for "mixed_power" (X1, X2).
+#       threshold
+#               optional, TRUE/FALSE (default FALSE); "power" and "mixed_power"
+#               only. TRUE replaces the metric by max(metric - thr, 0) (for
+#               "mixed_power" the metric is (1 - mix) * X1 + mix * X2) and adds
+#               the role thr. Give thr finite lower and upper bounds (or fix it
+#               with a theory value). For a metric that is never negative,
+#               thr = 0 is the term without a threshold, so lower = c(thr = 0)
+#               nests the plain model; compare the two by cross-validation.
 #       theory  optional, named by role (w, pow, mix, thr, off): assumed values.
 #       start, lower, upper
 #               optional, named by role.
 #       fixed   optional roles fixed at their theory values.
 #     Parameter names are <role>_<label>, e.g. w_S, thr_S, pow_T, mix_M.
 #     Default bounds: w >= 0; 0 <= mix <= 1; off >= 0. Give finite upper
-#     bounds for w and pow (and lower for pow, thr): the global search needs
-#     them.
+#     bounds for w and pow, lower for pow, and both for thr: the global search
+#     needs them.
 #   Returns an "nl_predictor": predictor (formula; print or edit it), params,
 #   theory, start, lower, upper, fixed, components.
 #
@@ -173,17 +185,20 @@ require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of
 #         type = c("response", "z", "A"))
 #   E[y] (or z, or A) for newdata (default: the fitting data, all rows),
 #   with params (default: the fitted coefficients; a full named vector).
-#   average_over: factor variables in `linear` whose model-matrix columns are
-#   set to 0 (with sum-to-zero contrasts: the average over their levels on
-#   the z scale, as deploy_mean_model() does with Experiment = 0).
+#   average_over: variables in `linear` whose model-matrix columns are set to
+#   0. For a factor with sum-to-zero contrasts this is the average over its
+#   levels on the z scale (as deploy_mean_model() does with a sum-coded
+#   factor at 0); with other contrasts it is the reference level, and for a
+#   numeric variable the term is dropped (the average only if centred): both
+#   give a warning.
 #
 # nl_mean_refit(object, data, global = object$spec$refit_global)
 #   Refits the same specification to data (e.g. a bootstrap replicate or a
 #   CV training set), by default a local polish from the current estimates.
-#   For a replicate's weights, refit with weights in the new data's column
-#   (weights given as a column name are re-read; a weight vector is not).
+#   weights: NULL uses the fit's weight column (re-read from data); a fit
+#   with a weight vector needs weights = a vector for data (one per row).
 #
-# nl_profile(object, param, values, global = FALSE)
+# nl_profile(object, param, values, global = FALSE, weights = NULL)
 #   Refits with param fixed at each of values and tabulates the objective,
 #   SSE, RMSE, R2, convergence and parameters at bounds; the lowest objective
 #   is the profile estimate. Suited to parameters that are hard to optimise
@@ -199,7 +214,8 @@ require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of
 #     intercept/slope when the square-root term dominates (flat directions):
 #     the penalty or fixing a weight anchors them.
 #
-# Not verified by execution (no R runtime was available when this was written).
+# Written without an R runtime. Earlier versions have been run; the changes in
+# this version have not: try them on a small case (small B / k) first.
 #
 # EXAMPLE (column names and assumed values are placeholders)
 #   pr <- build_predictor(N = "Loud", components = list(
@@ -208,12 +224,31 @@ require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of
 #              lower = c(pow = -1), upper = c(w = 10, pow = 2)),
 #     T = list(type = "power", x = "Tonal", theory = c(w = 6.41, pow = 0.52),
 #              lower = c(pow = -1), upper = c(w = 20, pow = 2))))
-#   m <- fit_nl_mean(stimData, response = "dAnnoyMedian", asymptotes = c(0, 10),
+#   # the same with a threshold on the sharpness term (thr = 0: no threshold)
+#   pr_t <- build_predictor(N = "Loud", components = list(
+#     S = list(type = "power", x = "Sharp", threshold = TRUE,
+#              lower = c(pow = -1, thr = 0), upper = c(w = 10, pow = 2, thr = 2.5)),
+#     ...))
+#   m <- fit_nl_mean(stim, response = "y_median", asymptotes = c(0, 10),
 #                    predictor = pr, h = "identity", sigmoid = "gompertz",
 #                    default_bounds = list(z_intercept = c(-10, 10), z_slope = c(0, 2), c = c(-5, 5)))
-#   w <- se_weights(stimData$dAnnoySE, tau = nl_tau(m, stimData$dAnnoySE))
+#   w <- se_weights(stim$y_se, tau = nl_tau(m, stim$y_se))
 #   m_w <- fit_nl_mean(..., weights = w)
 #   predict(m, newdata = grid)
+#
+# CHANGE LOG
+#   v6.2: build_predictor(): threshold = TRUE on "power" and "mixed_power"
+#       components (the metric X becomes max(X - thr, 0)); unknown component
+#       fields (e.g. a misspelt name) now stop instead of being ignored.
+#   v6.1: internal .nl_apply_constants() (linear-term variables fixed at a
+#       factor level or a numeric value), used by boot_mean_model() and
+#       cv_mean_model() for deploy_mean_model() (v18) nl deployments.
+#   v6: the fit stops if the linear-term columns are collinear with the
+#       intercept (e.g. a factor level absent from a resample), and if no
+#       parameter value gave a finite objective; average_over warns for
+#       non-sum-to-zero contrasts and numeric variables (and accepts a missing
+#       numeric column); placeholder names in the examples.
+#   v5: engine: differential evolution (DEoptim) + nlminb polish over seeds.
 # =============================================================================
 
 fit_nl_mean <- function(data, response, predictor, params = NULL, vars = NULL, theory = NULL, linear = NULL,
@@ -311,6 +346,12 @@ fit_nl_mean <- function(data, response, predictor, params = NULL, vars = NULL, t
     mm <- stats::model.matrix(tt, mf)
     cols <- colnames(mm)[colnames(mm) != "(Intercept)"]
     if (length(cols) > 0) {
+      X1 <- cbind(1, mm[, cols, drop = FALSE])
+      if (qr(X1)$rank < ncol(X1)) {
+        stop(sprintf(paste0("The linear-term columns (%s) are collinear with the intercept on these data (e.g. a factor ",
+                            "level with no rows, or a constant column): the coefficients would not be identified."),
+                     paste(cols, collapse = ", ")), call. = FALSE)
+      }
       lin_info <- list(terms = tt, xlevels = stats::.getXlevels(tt, mf), contrasts = attr(mm, "contrasts"),
                        term_labels = attr(tt, "term.labels"), columns = cols)
     }
@@ -421,6 +462,9 @@ fit_nl_mean <- function(data, response, predictor, params = NULL, vars = NULL, t
   }
   seed_obj <- vapply(runs, function(r) r$value, numeric(1))
   best <- runs[[which.min(seed_obj)]]
+  if (!is.finite(best$value) || best$value >= 1e300) {
+    stop("No parameter value within the bounds gave a finite objective (the predictor or E[y] failed everywhere); check the predictor and the bounds.", call. = FALSE)
+  }
   if (length(runs) > 1L && diff(range(seed_obj)) > 0.05 * max(min(seed_obj), 1e-12)) {
     warning(sprintf("Seeds reached objectives differing by more than 5%% (%s); the lowest was kept. This indicates local optima: add seeds, raise de_control$itermax, or narrow implausible bounds.",
                     paste(signif(seed_obj, 5), collapse = ", ")), call. = FALSE)
@@ -475,20 +519,24 @@ fit_nl_mean <- function(data, response, predictor, params = NULL, vars = NULL, t
   invisible(out)
 }
 
-# term templates: roles, number of columns, default bounds, and the term text
-# (x: column name(s), N: loudness column, p: parameter names by role; all
-# already back-quoted)
+# term templates: roles, number of columns, default bounds, whether a threshold
+# may be added, the metric text (x: quoted column name(s), p: parameter names
+# by role) and the term text built from the metric m and the loudness column N.
 .nl_templates <- list(
-  power         = list(roles = c("w", "pow"), n_x = 1L, lower = c(w = 0), upper = NULL,
-                       term = function(x, N, p) sprintf("(%s * %s / %s^%s)^2", p[["w"]], x[1], N, p[["pow"]])),
-  constant      = list(roles = "w", n_x = 1L, lower = c(w = 0), upper = NULL,
-                       term = function(x, N, p) sprintf("(%s * %s)^2", p[["w"]], x[1])),
+  power         = list(roles = c("w", "pow"), n_x = 1L, lower = c(w = 0), upper = NULL, can_threshold = TRUE,
+                       metric = function(x, p) x[1],
+                       term = function(m, N, p) sprintf("(%s * %s / %s^%s)^2", p[["w"]], m, N, p[["pow"]])),
+  constant      = list(roles = "w", n_x = 1L, lower = c(w = 0), upper = NULL, can_threshold = FALSE,
+                       metric = function(x, p) x[1],
+                       term = function(m, N, p) sprintf("(%s * %s)^2", p[["w"]], m)),
   mixed_power   = list(roles = c("w", "pow", "mix"), n_x = 2L, lower = c(w = 0, mix = 0), upper = c(mix = 1),
-                       term = function(x, N, p) sprintf("(%s * ((1 - %s) * %s + %s * %s) / %s^%s)^2",
-                                                        p[["w"]], p[["mix"]], x[1], p[["mix"]], x[2], N, p[["pow"]])),
+                       can_threshold = TRUE,
+                       metric = function(x, p) sprintf("((1 - %s) * %s + %s * %s)", p[["mix"]], x[1], p[["mix"]], x[2]),
+                       term = function(m, N, p) sprintf("(%s * %s / %s^%s)^2", p[["w"]], m, N, p[["pow"]])),
   threshold_log = list(roles = c("w", "thr", "off"), n_x = 1L, lower = c(w = 0, off = 0), upper = NULL,
-                       term = function(x, N, p) sprintf("(%s * pmax(%s - %s, 0) * log10(%s + %s))^2",
-                                                        p[["w"]], x[1], p[["thr"]], N, p[["off"]]))
+                       can_threshold = FALSE,   # has its own threshold
+                       metric = function(x, p) sprintf("pmax(%s - %s, 0)", x[1], p[["thr"]]),
+                       term = function(m, N, p) sprintf("(%s * %s * log10(%s + %s))^2", p[["w"]], m, N, p[["off"]]))
 )
 
 build_predictor <- function(N, components) {
@@ -503,9 +551,30 @@ build_predictor <- function(N, components) {
   theory <- numeric(0); start <- list(); lower <- numeric(0); upper <- numeric(0); fixed <- character(0)
   for (lab in labs) {
     cp <- components[[lab]]
+    if (!is.list(cp)) stop(sprintf("Component '%s' must be a list (type, x, ...).", lab), call. = FALSE)
+    bad_f <- setdiff(names(cp), c("type", "x", "threshold", "theory", "start", "lower", "upper", "fixed"))
+    if (length(bad_f) > 0) {
+      stop(sprintf("Component '%s': unknown field(s) %s (fields: type, x, threshold, theory, start, lower, upper, fixed).",
+                   lab, paste(bad_f, collapse = ", ")), call. = FALSE)
+    }
     tp <- .nl_templates[[cp$type]]
     if (is.null(tp)) stop(sprintf("Component '%s': unknown type '%s' (types: %s).", lab, format(cp$type),
                                   paste(names(.nl_templates), collapse = ", ")), call. = FALSE)
+    thr_on <- !is.null(cp$threshold) && !identical(cp$threshold, FALSE)
+    if (thr_on) {
+      if (!isTRUE(cp$threshold)) stop(sprintf("Component '%s': threshold must be TRUE or FALSE.", lab), call. = FALSE)
+      if (!isTRUE(tp$can_threshold)) {
+        stop(sprintf("Component '%s': threshold = TRUE is available for \"power\" and \"mixed_power\" components only%s.",
+                     lab, if (identical(cp$type, "threshold_log")) " (\"threshold_log\" has its own threshold)" else ""), call. = FALSE)
+      }
+      tp$roles <- c(tp$roles, "thr")
+      thr_fixed <- "thr" %in% cp$fixed
+      bnd <- function(v) if (!is.null(v) && "thr" %in% names(v)) suppressWarnings(as.numeric(unlist(v)[["thr"]])) else NA_real_
+      if (!thr_fixed && !(is.finite(bnd(cp$lower)) && is.finite(bnd(cp$upper)))) {
+        stop(sprintf(paste0("Component '%s': with threshold = TRUE give thr finite bounds, e.g. lower = c(thr = 0), ",
+                            "upper = c(thr = <a high quantile of the metric>), or fix it (theory + fixed)."), lab), call. = FALSE)
+      }
+    }
     if (!(is.character(cp$x) && length(cp$x) == tp$n_x)) {
       stop(sprintf("Component '%s' (%s): x must give %d column name(s).", lab, cp$type, tp$n_x), call. = FALSE)
     }
@@ -522,7 +591,10 @@ build_predictor <- function(N, components) {
     miss_t <- setdiff(cp$fixed, names(cp$theory))
     if (length(miss_t) > 0) stop(sprintf("Component '%s': fixed role(s) without a theory value: %s.", lab, paste(miss_t, collapse = ", ")), call. = FALSE)
     pn <- stats::setNames(paste0(tp$roles, "_", lab), tp$roles)
-    terms_txt <- c(terms_txt, tp$term(q(cp$x), q(N), stats::setNames(q(pn), tp$roles)))
+    pq <- stats::setNames(q(pn), tp$roles)
+    m_txt <- tp$metric(q(cp$x), pq)
+    if (thr_on) m_txt <- sprintf("pmax(%s - %s, 0)", m_txt, pq[["thr"]])
+    terms_txt <- c(terms_txt, tp$term(m_txt, q(N), pq))
     params <- c(params, unname(pn))
     if (length(cp$theory) > 0) theory <- c(theory, stats::setNames(as.numeric(cp$theory), pn[names(cp$theory)]))
     if (length(cp$start) > 0) start <- c(start, stats::setNames(as.list(cp$start), pn[names(cp$start)]))
@@ -568,7 +640,10 @@ print.nl_predictor <- function(x, ...) {
   # model.frame(xlev = ) drops (with a warning) any contrasts attribute on the
   # data's factors; the stored contrasts are re-applied below, so clear it first
   for (v in intersect(names(li$xlevels), names(d))) if (is.factor(d[[v]])) attr(d[[v]], "contrasts") <- NULL
-  for (v in vars_avg) if (!v %in% names(d)) d[[v]] <- factor(rep(li$xlevels[[v]][1], nrow(d)), levels = li$xlevels[[v]])
+  # an averaged-over variable missing from d gets a placeholder (its columns are zeroed below)
+  for (v in vars_avg) if (!v %in% names(d)) {
+    d[[v]] <- if (is.null(li$xlevels[[v]])) rep(0, nrow(d)) else factor(rep(li$xlevels[[v]][1], nrow(d)), levels = li$xlevels[[v]])
+  }
   mf <- stats::model.frame(li$terms, d, xlev = li$xlevels, na.action = stats::na.pass)
   mm <- stats::model.matrix(li$terms, mf, contrasts.arg = li$contrasts)
   miss <- setdiff(li$columns, colnames(mm))
@@ -580,6 +655,33 @@ print.nl_predictor <- function(x, ...) {
     L[, hit] <- 0
   }
   L
+}
+
+# linear-term variables fixed at a factor level (level_consts) or a numeric
+# value (num_consts) in data d, as deploy_mean_model() (v18) does for nl models
+.nl_apply_constants <- function(d, li, level_consts = list(), num_consts = list()) {
+  for (v in names(level_consts)) d[[v]] <- factor(rep(level_consts[[v]], nrow(d)), levels = li$xlevels[[v]])
+  for (v in names(num_consts)) d[[v]] <- rep(num_consts[[v]], nrow(d))
+  d
+}
+
+# warn when setting columns to 0 is not an average: a factor without
+# sum-to-zero contrasts (reference level), or a numeric variable (term dropped)
+.nl_check_average <- function(li, average_over) {
+  for (v in intersect(average_over, names(li$xlevels))) {
+    cm <- li$contrasts[[v]]
+    if (is.character(cm)) cm <- tryCatch(do.call(match.fun(cm), list(li$xlevels[[v]])), error = function(e) NULL)
+    if (is.matrix(cm) && any(abs(colSums(cm)) > 1e-8)) {
+      warning(sprintf(paste0("average_over: '%s' does not have sum-to-zero contrasts, so setting its columns to 0 gives its ",
+                             "reference level, not the average over its levels. Set e.g. contr.sum on it before fitting."), v), call. = FALSE)
+    }
+  }
+  num <- setdiff(intersect(average_over, all.vars(li$terms)), names(li$xlevels))
+  if (length(num) > 0) {
+    warning(sprintf("average_over: numeric variable(s) %s: their terms are dropped (contribution 0), which is an average only if the terms are centred.",
+                    paste(num, collapse = ", ")), call. = FALSE)
+  }
+  invisible(NULL)
 }
 
 .nl_sigmoid <- function(z, sigmoid, nu = NULL) {
@@ -625,6 +727,7 @@ predict.nl_mean_model <- function(object, newdata = NULL, params = NULL, average
     if (is.null(spec$lin_info)) stop("average_over needs linear terms in the model.", call. = FALSE)
     bad <- setdiff(average_over, all.vars(spec$lin_info$terms))
     if (length(bad) > 0) stop(sprintf("average_over names variable(s) not in the linear terms: %s", paste(bad, collapse = ", ")), call. = FALSE)
+    .nl_check_average(spec$lin_info, average_over)
   }
   need <- unique(c(spec$vars, if (!is.null(spec$lin_info)) setdiff(all.vars(spec$lin_info$terms), average_over)))
   miss <- setdiff(need, names(newdata))

@@ -223,7 +223,7 @@ dt = 1/187.5;  % time step (resolution, s)
 
 switch method
     case 'aures'
-        calS = 1.050805334544524;
+        calS = 1.050805334545656;
         acum = "Aur | SHM";
 
     case 'vonbismarck'
