@@ -180,7 +180,7 @@ function detectability = auralDetectFromLeq(leqtSpecTarget, leqtSpecMasker, time
 % Institution: University of Salford
 %
 % Date created: 05/11/2024
-% Date last modified: 23/03/2026
+% Date last modified: 10/12/2026
 % MATLAB version: 2023b
 %
 % Copyright statement: This file and code is part of work undertaken within
@@ -206,9 +206,6 @@ function detectability = auralDetectFromLeq(leqtSpecTarget, leqtSpecMasker, time
         outPlot {mustBeNumericOrLogical} = false
     end
 
-%% Load path (assumes root directory is refmap-psychoacoustics)
-addpath(genpath(fullfile("src", "mlab")))
-
 %% Input checks and resampling
 % check input lengths match
 if size(leqtSpecTarget, 1) ~= size(leqtSpecMasker, 1) || size(leqtSpecTarget, 2) ~= size(leqtSpecMasker, 2)
@@ -220,12 +217,12 @@ repMasker = 1;
 if ndims(leqtSpecTarget) > 2 %#ok<ISMAT>
     targetChans = size(leqtSpecTarget, 3);
 else
-    targetChans = size(leqtSpecTarget, 2);
+    targetChans = 1;
 end
 if ndims(leqtSpecMasker) > 2 %#ok<ISMAT>
     maskerChans = size(leqtSpecMasker, 3);
 else
-    maskerChans = size(leqtSpecMasker, 2);
+    maskerChans = 1;
 end
 
 if targetChans ~= maskerChans
@@ -372,8 +369,8 @@ powAMasker = (2e-5*10.^(lAeqSpecMasker/20)).^2;
 powADiscTarget = (2e-5*10.^(lAeqSpecDiscTarget/20)).^2;
 
 % Calculate spectral aggregation of time-dependent values
-detectTMax = squeeze(max(detectSpecT, [], 1));
-detectTInt = squeeze(sqrt(sum(detectSpecT.^2, 1)));
+detectTMax = squeeze(max(detectSpecT, [], 2));
+detectTInt = squeeze(sqrt(sum(detectSpecT.^2, 2)));
 lAeqtTarget = squeeze(20*log10(sqrt(sum(powATarget, 2))/2e-5));
 lAeqtMasker = squeeze(20*log10(sqrt(sum(powAMasker, 2))/2e-5));
 lAeqtDiscTarget = squeeze(20*log10(sqrt(sum(powADiscTarget, 2))/2e-5));

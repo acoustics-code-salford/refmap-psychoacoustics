@@ -196,7 +196,7 @@ function detectability = auralDetectability(signalTarget, sampleRateTarget, sign
 % Institution: University of Salford
 %
 % Date created: 05/11/2024
-% Date last modified: 23/03/2026
+% Date last modified: 10/12/2026
 % MATLAB version: 2023b
 %
 % Copyright statement: This file and code is part of work undertaken within
@@ -225,9 +225,6 @@ function detectability = auralDetectability(signalTarget, sampleRateTarget, sign
         freqRange (1, 2) double {mustBeInRange(freqRange, 19, 20000)} = [19, 20000]
         outPlot {mustBeNumericOrLogical} = false
     end
-
-%% Load path (assumes root directory is refmap-psychoacoustics)
-addpath(genpath(fullfile("src", "mlab")))
 
 %% Input checks and resampling
 % adjust 20 Hz fMin down to 19 Hz (for octaveFilterBank)
