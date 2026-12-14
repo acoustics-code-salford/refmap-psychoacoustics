@@ -441,7 +441,8 @@ centre_vars = c("UASLAeqMaxLR", "UASLAEMaxLR", "UASEPNLMaxLR",
                  "UASLoudECMAPowAvgBin",  "AmbLAeqMaxLR", "AmbLAF50ExMaxLR",
                  "Detect0p5dBIntMaxLR", "Detect0p1dBIntMaxLR",
                  "Detect0p5dBIntEx50MaxLR", "Detect0p1dBMaxIntMaxLR",
-                "Detect0p1dBIntEx50MaxLR",
+                "Detect0p1dBIntEx50MaxLR", "Detect0p1dBMaxEx50MaxLR",
+                "Detect0p5dBMaxEx50MaxLR",
                  "UASTonalAwSHMInt05ExMaxLR", "UASSharpAurISO3PowAvgMaxLR",
                  "UASSharpAurISO305ExMaxLR", "UASTonLdECMAPowAvgBin",
                  "dTonalSHMIntAvgMaxLR", "dSharpAurISO3PowAvgMaxLR",
@@ -3605,6 +3606,18 @@ m8Data <- subjDataNoAmb.med[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumb
                                 all.vars(m8formula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
+
+m8cformula <- dAnnoyanceOrdBetaScl ~ PartTrialNumberStd +
+  I(exp(0.026*Detect0p1dBIntMaxLRScl))*I(log10(UASEvents) - 0.0906525)
+
+m8cData <- subjDataNoAmb.med[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
+                                all.vars(m8cformula)), drop=FALSE] |>
+  dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
+
+m8dformula <- update(m8cformula, . ~ . -
+                       I(exp(0.026*Detect0p1dBIntMaxLRScl)):I(log10(UASEvents) - 0.0906525))
+m8dformula
+
 ```
 
 #### run model
@@ -3618,6 +3631,14 @@ geeCorStr(m8formula, data=m8Data, family=quasibinomial(link='logit'),
           transform=transform_dAnnoy)
 
 geeCorStr(m8bformula, data=m8Data, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m8cformula, data=m8cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m8dformula, data=m8cData, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
           transform=transform_dAnnoy)
 
@@ -3637,8 +3658,20 @@ m8b <- glmtoolbox::glmgee(m8bformula, data=m8Data,
                          id=ID, waves=TrialNumber,
                          corstr='exchangeable')
 
+m8c <- glmtoolbox::glmgee(m8cformula, data=m8cData,
+                         family=quasibinomial(link='logit'),
+                         id=ID, waves=TrialNumber,
+                         corstr='exchangeable')
+
+m8d <- glmtoolbox::glmgee(m8dformula, data=m8cData,
+                         family=quasibinomial(link='logit'),
+                         id=ID, waves=TrialNumber,
+                         corstr='exchangeable') 
+
 geeParams(m8, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
 geeParams(m8b, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m8c, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m8d, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
 
 ```
 
@@ -3660,12 +3693,26 @@ m8b_cv <- cv_glmgee(m8b, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=
                   workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
-geeModelPerformance(m1b, m2, m3d, m4, m5d, m6, m7d, m8, m8b,
+m8c_cv <- cv_glmgee(m8c, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                  data=na.omit(m8cData), agg_cols="StimID",
+                  return_predictions=TRUE,
+                  backtransform_fn=transform_dAnnoy,
+                  workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+m8d_cv <- cv_glmgee(m8d, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                  data=na.omit(m8cData), agg_cols="StimID",
+                  return_predictions=TRUE,
+                  backtransform_fn=transform_dAnnoy,
+                  workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+geeModelPerformance(m1b, m2, m3d, m4, m5d, m6, m7d, m8, m8b, m8c, m8d,
                     transform=transform_dAnnoy)
 
 compare_cv_results(list(m1b=m1b_cv, m2=m2_cv, m3d=m3d_cv,
                         m4=m4_cv, m5d=m5d_cv, m6=m6_cv, m7d=m7d_cv,
-                        m8=m8_cv, m8b=m8b_cv))
+                        m8=m8_cv, m8b=m8b_cv, m8c=m8c_cv, m8d=m8d_cv))
 
 ```
 
@@ -3674,36 +3721,36 @@ compare_cv_results(list(m1b=m1b_cv, m2=m2_cv, m3d=m3d_cv,
 
 ```{r, fig.width=12, fig.height=4}
 
-m8.resP <- residuals(m8, type="pearson", plot.it=FALSE,
+m8c.resP <- residuals(m8c, type="pearson", plot.it=FALSE,
                       pch=1, col=mycolours[3], identify=10)
 
-gee_residplot(m8, residual_vals=m8.resP,
+gee_residplot(m8c, residual_vals=m8c.resP,
               colour=mycolours[3], alpha=0.3) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4, text=element_text (family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Fitted values", y="Standardised Pearson residuals")
 
-m8.resM <- residuals(m8, type="mahalanobis", plot.it=FALSE)
+m8c.resM <- residuals(m8c, type="mahalanobis", plot.it=FALSE)
 
 # plot Mahalanobis residuals with ggplot2 on a stem plot replacing the index by the corresponding participant ID
-geeCluster_stemplot(m8,
-                    clusterVar=m8.resM,
+geeCluster_stemplot(m8c,
+                    clusterVar=m8c.resM,
                     colour=mycolours[2], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Mahalanobis distance")
 
-m8.Cook <- cooks.distance(m8, plot.it=FALSE)
+m8c.Cook <- cooks.distance(m8c, plot.it=FALSE)
 
-geeCluster_stemplot(m8, clusterVar=m8.Cook,
+geeCluster_stemplot(m8c, clusterVar=m8c.Cook,
                     colour=mycolours[4], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Cook's distance")
 
-glmgee_vif(m8)
+glmgee_vif(m8c)
 
 ```
 
@@ -3711,23 +3758,21 @@ glmgee_vif(m8)
 
 ```{r}
 
-m8predMeans <- marginaleffects::avg_predictions(m8, newdata=na.omit(m8Data),
-                                                  by=c("StimID",
-                                                       "Detect0p5dBIntMaxLRScl",
-                                                       "UASEvents"),
-                                                  vcov=vcov(m8, type='bias-corrected'),
+m8cpredMeans <- marginaleffects::avg_predictions(m8c, newdata=na.omit(m8cData),
+                                                  by=c("StimID"),
+                                                  vcov=vcov(m8c, type='bias-corrected'),
                                                  type='response',
                                                 transform=transform_dAnnoy) |>
   dplyr::arrange(StimID)
 
-R2means <- 1 - sum((stimDataNoAmb$dAnnoyMean - m8predMeans$estimate)^2)/sum((stimDataNoAmb$dAnnoyMean - mean(stimDataNoAmb$dAnnoyMean))^2)
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyMean - m8cpredMeans$estimate)^2)/sum((stimDataNoAmb$dAnnoyMean - mean(stimDataNoAmb$dAnnoyMean))^2)
 
-eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m8predMeans,
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m8cpredMeans,
                      measured_target='dAnnoyMean', measured_ci_low='dAnnoyMeanCI_Low',
                      measured_ci_high='dAnnoyMeanCI_High', fitted='estimate')
 
 # using ggplot, plot the predicted fit against the responses in predictMeans
-ggplot(data=cbind(m8predMeans,
+ggplot(data=cbind(m8cpredMeans,
                   response=stimDataNoAmb$dAnnoyMean,
                   responseCI_Low=stimDataNoAmb$dAnnoyMeanCI_Low,
                   responseCI_High=stimDataNoAmb$dAnnoyMeanCI_High)) +
@@ -3770,8 +3815,8 @@ if (saveplots){
 
 ```{r}
 
-m8_deploy <- deploy_mean_model(m8,
-                               centred_vars=list(Detect0p5dBIntMaxLRScl="Detect0p5dBIntMaxLR"),
+m8c_deploy <- deploy_mean_model(m8c,
+                               centred_vars=list(Detect0p1dBIntMaxLRScl="Detect0p1dBIntMaxLR"),
                                scaling_data=subjDataNoAmb.med,
                                PartTrialNumberStd=0, coef_simplify=T, verbose=TRUE)
 
@@ -3799,6 +3844,21 @@ m9Data <- subjDataNoAmb.med[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumb
                                 all.vars(m9formula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
+
+m9cformula <- dAnnoyanceOrdBetaScl ~ PartTrialNumberStd +
+  I(exp(0.026*Detect0p1dBIntMaxLRScl))*I(log10(UASEvents) - 0.0906525) +
+  UASTonalAwSHMInt05ExMaxLRScl*UASSharpAurISO305ExMaxLRScl +
+                UASImpulsSHMAvgMaxLR + UASFluctECMA10ExBin +
+                UASRoughFZ05ExMaxLR
+
+m9cData <- subjDataNoAmb.med[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
+                                all.vars(m9cformula)), drop=FALSE] |>
+  dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
+
+m9dformula <- update(m9cformula, . ~ . -
+                       I(exp(0.026*Detect0p1dBIntMaxLRScl)):I(log10(UASEvents) - 0.0906525))
+m9dformula
+
 ```
 
 #### run model
@@ -3812,6 +3872,14 @@ geeCorStr(m9formula, data=m9Data, family=quasibinomial(link='logit'),
           transform=transform_dAnnoy)
 
 geeCorStr(m9bformula, data=m9Data, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m9cformula, data=m9cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m9dformula, data=m9cData, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
           transform=transform_dAnnoy)
 
@@ -3831,8 +3899,20 @@ m9b <- glmtoolbox::glmgee(m9bformula, data=m9Data,
                          id=ID, waves=TrialNumber,
                          corstr='exchangeable')
 
+m9c <- glmtoolbox::glmgee(m9cformula, data=m9cData,
+                         family=quasibinomial(link='logit'),
+                         id=ID, waves=TrialNumber,
+                         corstr='exchangeable')
+
+m9d <- glmtoolbox::glmgee(m9dformula, data=m9cData,
+                         family=quasibinomial(link='logit'),
+                         id=ID, waves=TrialNumber,
+                         corstr='exchangeable')
+
 geeParams(m9, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
 geeParams(m9b, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m9c, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m9d, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
 
 
 ```
@@ -3855,11 +3935,26 @@ m9b_cv <- cv_glmgee(m9b, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=
                   workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
-geeModelPerformance(m1b, m2, m3d, m4, m5d, m6, m7d, m8, m9, m9b,
+m9c_cv <- cv_glmgee(m9c, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                  data=na.omit(m9cData), agg_cols="StimID",
+                  return_predictions=TRUE,
+                  backtransform_fn=transform_dAnnoy,
+                  workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+m9d_cv <- cv_glmgee(m9d, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                  data=na.omit(m9cData), agg_cols="StimID",
+                  return_predictions=TRUE,
+                  backtransform_fn=transform_dAnnoy,
+                  workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+geeModelPerformance(m1b, m2, m3d, m4, m5d, m6, m7d, m8c, m9, m9b, m9c, m9d,
                     transform=transform_dAnnoy)
 
 compare_cv_results(list(m1b=m1b_cv, m2=m2_cv, m3d=m3d_cv, m4=m4_cv, m5d=m5d_cv,
-                        m6=m6_cv, m7d=m7d_cv, m8=m8_cv, m9=m9_cv, m9b=m9b_cv))
+                        m6=m6_cv, m7d=m7d_cv, m8c=m8c_cv, m9=m9_cv, m9b=m9b_cv,
+                        m9c=m9c_cv, m9d=m9d_cv))
 
 ```
 
@@ -3867,36 +3962,36 @@ compare_cv_results(list(m1b=m1b_cv, m2=m2_cv, m3d=m3d_cv, m4=m4_cv, m5d=m5d_cv,
 
 ```{r, fig.width=12, fig.height=4}
 
-m9.resP <- residuals(m9, type="pearson", plot.it=FALSE,
+m9c.resP <- residuals(m9c, type="pearson", plot.it=FALSE,
                       pch=1, col=mycolours[3], identify=10)
 
-gee_residplot(m9, residual_vals=m9.resP,
+gee_residplot(m9c, residual_vals=m9c.resP,
               colour=mycolours[3], alpha=0.3) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4, text=element_text (family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Fitted values", y="Standardised Pearson residuals")
 
-m9.resM <- residuals(m9, type="mahalanobis", plot.it=FALSE)
+m9c.resM <- residuals(m9c, type="mahalanobis", plot.it=FALSE)
 
 # plot Mahalanobis residuals with ggplot2 on a stem plot replacing the index by the corresponding participant ID
-geeCluster_stemplot(m9,
-                    clusterVar=m9.resM,
+geeCluster_stemplot(m9c,
+                    clusterVar=m9c.resM,
                     colour=mycolours[2], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Mahalanobis distance")
 
-m9.Cook <- cooks.distance(m9, plot.it=FALSE)
+m9c.Cook <- cooks.distance(m9c, plot.it=FALSE)
 
-geeCluster_stemplot(m9, clusterVar=m9.Cook,
+geeCluster_stemplot(m9c, clusterVar=m9c.Cook,
                     colour=mycolours[4], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Cook's distance")
 
-glmgee_vif(m9)
+glmgee_vif(m9c)
 
 ```
 
@@ -3904,23 +3999,21 @@ glmgee_vif(m9)
 
 ```{r}
 
-m9predMeans <- marginaleffects::avg_predictions(m9, newdata=na.omit(m9Data),
-                                                  by=c("StimID",
-                                                       "Detect0p5dBIntMaxLRScl",
-                                                       "UASEvents"),
-                                                  vcov=vcov(m9, type='bias-corrected'),
+m9cpredMeans <- marginaleffects::avg_predictions(m9c, newdata=na.omit(m9cData),
+                                                  by=c("StimID"),
+                                                  vcov=vcov(m9c, type='bias-corrected'),
                                                  type='response',
                                                 transform=transform_dAnnoy) |>
   dplyr::arrange(StimID)
 
-R2means <- 1 - sum((stimDataNoAmb$dAnnoyMean - m9predMeans$estimate)^2)/sum((stimDataNoAmb$dAnnoyMean - mean(stimDataNoAmb$dAnnoyMean))^2)
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyMean - m9cpredMeans$estimate)^2)/sum((stimDataNoAmb$dAnnoyMean - mean(stimDataNoAmb$dAnnoyMean))^2)
 
-eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m9predMeans,
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m9cpredMeans,
                      measured_target='dAnnoyMean', measured_ci_low='dAnnoyMeanCI_Low',
                      measured_ci_high='dAnnoyMeanCI_High', fitted='estimate')
 
 # using ggplot, plot the predicted fit against the responses in predictMeans
-ggplot(data=cbind(m9predMeans,
+ggplot(data=cbind(m9cpredMeans,
                   response=stimDataNoAmb$dAnnoyMean,
                   responseCI_Low=stimDataNoAmb$dAnnoyMeanCI_Low,
                   responseCI_High=stimDataNoAmb$dAnnoyMeanCI_High)) +
@@ -3955,12 +4048,12 @@ ggplot(data=cbind(m9predMeans,
 
 ```{r}
 
-modelStep <- glmtoolbox::stepCriterion(model=m9,
+modelStep <- glmtoolbox::stepCriterion(model=m9c,
                                        criterion='agpc', test='score',
                                        direction='backward',
                                        varest='bias-corrected')
 
-m9formula
+m9cformula
 modelStep$final
 
 ```
@@ -3969,13 +4062,13 @@ modelStep$final
 
 ```{r}
 
-mf <- model.frame(m9formula, data = m9Data)      # na.omit happens here
+mf <- model.frame(m9cformula, data = m9cData)      # na.omit happens here
 kept_rows <- as.integer(rownames(mf))               # original row indices actually retained
 
 y_matrix <- model.response(mf)
-X_matrix <- model.matrix(m9formula, data=m9Data)[,-1]
+X_matrix <- model.matrix(m9cformula, data=m9cData)[,-1]
 
-StimID_kept <- m9Data$StimID[kept_rows]
+StimID_kept <- m9cData$StimID[kept_rows]
 
 set.seed(808)
 stim_folds <- setNames(
@@ -3988,19 +4081,19 @@ stopifnot(length(foldid) == nrow(X_matrix), length(y_matrix) == nrow(X_matrix))
 
 
 set.seed(808)
-m9c <- glmnet::cv.glmnet(x=X_matrix, y=y_matrix, family=quasibinomial(link='logit'),
+m9c_reg <- glmnet::cv.glmnet(x=X_matrix, y=y_matrix, family=quasibinomial(link='logit'),
                          alpha=0.5, foldid=foldid, type.measure='deviance',
                          standardize=TRUE, lambda.min.ratio = 1e-200, nlambda = 600)
 
-coef(m9c, s = "lambda.min")
-coef(m9c, s = "lambda.1se")
+coef(m9c_reg, s = "lambda.min")
+coef(m9c_reg, s = "lambda.1se")
 
 ```
 
 ```{r}
 
 # 1. Turn the glmnet path data into a clean data frame
-coefficient_paths <- broom::tidy(m9c$glmnet.fit, return_zeros=TRUE) |>
+coefficient_paths <- broom::tidy(m9c_reg$glmnet.fit, return_zeros=TRUE) |>
   dplyr::filter(term != "(Intercept)") # Exclude intercept to keep scale clean
 
 
@@ -4011,11 +4104,11 @@ ggplot(coefficient_paths, aes(x = lambda, y = estimate, color = term)) +
   scale_color_manual(values = mycolours) +
   scale_x_log10() + # Lambda spans orders of magnitude, log-scale is best
   # scale_y_log10() +
-  geom_vline(xintercept = m9c$lambda.min, linetype = 'dotted', color = "grey", linewidth = 0.8) +
-  ggplot2::annotate("text", x = m9c$lambda.min*1.25, y = max(coefficient_paths$estimate) * 0.25, 
+  geom_vline(xintercept = m9c_reg$lambda.min, linetype = 'dotted', color = "grey", linewidth = 0.8) +
+  ggplot2::annotate("text", x = m9c_reg$lambda.min*1.25, y = max(coefficient_paths$estimate) * 0.25, 
            label = expression(paste("Minimum CV-error ",~lambda)), color = "black", angle = 90, vjust = 0.5) +
-  geom_vline(xintercept = m9c$lambda.1se, linetype = 'dotted', color = "grey", linewidth = 0.8) +
-  ggplot2::annotate("text", x = m9c$lambda.1se*1.25, y = max(coefficient_paths$estimate) * 0.25, 
+  geom_vline(xintercept = m9c_reg$lambda.1se, linetype = 'dotted', color = "grey", linewidth = 0.8) +
+  ggplot2::annotate("text", x = m9c_reg$lambda.1se*1.25, y = max(coefficient_paths$estimate) * 0.25, 
            label = expression(paste("1SE from minimum CV-error ",~lambda)), color = "black", angle = 90, vjust = 0.5) +
   labs(x = expression(Penalty*","~lambda),
       y = "Coefficient estimate",
@@ -4037,9 +4130,31 @@ ggplot(coefficient_paths, aes(x = lambda, y = estimate, color = term)) +
 
 ```{r}
 
-m9dformula <- update(m9formula, . ~ . - UASFluctECMA10ExBin -
+m9eformula <- update(m9cformula, . ~ . - UASFluctECMA10ExBin)
+m9eformula
+
+m9fformula <- update(m9cformula, . ~ . - UASFluctECMA10ExBin -
                        UASRoughFZ05ExMaxLR)
-m9dformula
+m9fformula
+
+m9gformula <- update(m9cformula, . ~ . - UASFluctECMA10ExBin -
+                       UASRoughFZ05ExMaxLR -
+                       I(exp(0.026*Detect0p1dBIntMaxLRScl)):I(log10(UASEvents) - 0.0906525))
+m9gformula
+
+m9hformula <- update(m9cformula, . ~ . - UASFluctECMA10ExBin -
+                       UASSharpAurISO305ExMaxLRScl*UASTonalAwSHMInt05ExMaxLRScl)
+m9hformula
+
+m9iformula <- update(m9cformula, . ~ . - UASFluctECMA10ExBin -
+                        UASRoughFZ05ExMaxLR - UASImpulsSHMAvgMaxLR)
+m9iformula
+
+m9jformula <- update(m9cformula, . ~ . - UASFluctECMA10ExBin -
+                       UASSharpAurISO305ExMaxLRScl*UASTonalAwSHMInt05ExMaxLRScl -
+                       UASRoughFZ05ExMaxLR)
+m9jformula
+
 
 ```
 
@@ -4049,7 +4164,27 @@ m9dformula
 
 ```{r}
 
-geeCorStr(m9dformula, data=m9Data, family=quasibinomial(link='logit'),
+geeCorStr(m9eformula, data=m9cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m9fformula, data=m9cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m9gformula, data=m9cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m9hformula, data=m9cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m9iformula, data=m9cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m9jformula, data=m9cData, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
           transform=transform_dAnnoy)
 
@@ -4059,12 +4194,42 @@ geeCorStr(m9dformula, data=m9Data, family=quasibinomial(link='logit'),
 
 ```{r}
 
-m9d <- glmtoolbox::glmgee(m9dformula, data=m9Data,
+m9e <- glmtoolbox::glmgee(m9eformula, data=m9cData,
                           family=quasibinomial(link='logit'),
                           id=ID, waves=TrialNumber,
                           corstr='exchangeable')
 
-geeParams(m9d, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+m9f <- glmtoolbox::glmgee(m9fformula, data=m9cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+m9g <- glmtoolbox::glmgee(m9gformula, data=m9cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+m9h <- glmtoolbox::glmgee(m9hformula, data=m9cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+m9i <- glmtoolbox::glmgee(m9iformula, data=m9cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+m9j <- glmtoolbox::glmgee(m9jformula, data=m9cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+geeParams(m9e, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m9f, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m9g, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m9h, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m9i, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m9j, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
 
 ```
 
@@ -4072,16 +4237,52 @@ geeParams(m9d, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FAL
 
 ```{r}
 
-m9d_cv <- cv_glmgee(m9d, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
-                    data=na.omit(m9Data), agg_cols="StimID",
+m9e_cv <- cv_glmgee(m9e, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m9cData), agg_cols="StimID",
                     return_predictions=TRUE,
                     backtransform_fn=transform_dAnnoy,
                     workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
-geeModelPerformance(m9, m9d, transform=transform_dAnnoy)
+m9f_cv <- cv_glmgee(m9f, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m9cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
-compare_cv_results(list(m9=m9_cv, m9d=m9d_cv))
+m9g_cv <- cv_glmgee(m9g, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m9cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+m9h_cv <- cv_glmgee(m9h, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m9cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+m9i_cv <- cv_glmgee(m9i, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m9cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+m9j_cv <- cv_glmgee(m9j, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m9cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+geeModelPerformance(m9c, m9e, m9f, m9g, m9h, m9i, m9j, transform=transform_dAnnoy)
+
+compare_cv_results(list(m9c=m9c_cv, m9e=m9e_cv, m9f=m9f_cv, m9g=m9g_cv,
+                        m9h=m9h_cv, m9i=m9i_cv, m9j=m9j_cv))
 
 ```
 
@@ -4089,36 +4290,36 @@ compare_cv_results(list(m9=m9_cv, m9d=m9d_cv))
 
 ```{r, fig.width=12, fig.height=4}
 
-m9d.resP <- residuals(m9d, type="pearson", plot.it=FALSE,
+m9j.resP <- residuals(m9j, type="pearson", plot.it=FALSE,
                       pch=1, col=mycolours[3], identify=10)
 
-gee_residplot(m9d, residual_vals=m9d.resP,
+gee_residplot(m9j, residual_vals=m9j.resP,
               colour=mycolours[3], alpha=0.3) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4, text=element_text (family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Fitted values", y="Standardised Pearson residuals")
 
-m9d.resM <- residuals(m9d, type="mahalanobis", plot.it=FALSE)
+m9j.resM <- residuals(m9j, type="mahalanobis", plot.it=FALSE)
 
 # plot Mahalanobis residuals with ggplot2 on a stem plot replacing the index by the corresponding participant ID
-geeCluster_stemplot(m9d,
-                    clusterVar=m9d.resM,
+geeCluster_stemplot(m9j,
+                    clusterVar=m9j.resM,
                     colour=mycolours[2], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Mahalanobis distance")
 
-m9d.Cook <- cooks.distance(m9d, plot.it=FALSE)
+m9j.Cook <- cooks.distance(m9j, plot.it=FALSE)
 
-geeCluster_stemplot(m9d, clusterVar=m9d.Cook,
+geeCluster_stemplot(m9j, clusterVar=m9j.Cook,
                     colour=mycolours[4], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Cook's distance")
 
-glmgee_vif(m9d)
+glmgee_vif(m9j)
 
 ```
 
@@ -4126,21 +4327,21 @@ glmgee_vif(m9d)
 
 ```{r}
 
-m9dpredMeans <- marginaleffects::avg_predictions(m9d, newdata=na.omit(m9Data),
+m9jpredMeans <- marginaleffects::avg_predictions(m9j, newdata=na.omit(m9cData),
                                                   by=c("StimID"),
-                                                  vcov=vcov(m9d, type='bias-corrected'),
+                                                  vcov=vcov(m9j, type='bias-corrected'),
                                                  type='response',
                                                 transform=transform_dAnnoy) |>
   dplyr::arrange(StimID)
 
-R2means <- 1 - sum((stimDataNoAmb$dAnnoyMean - m9dpredMeans$estimate)^2)/sum((stimDataNoAmb$dAnnoyMean - mean(stimDataNoAmb$dAnnoyMean))^2)
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyMean - m9jpredMeans$estimate)^2)/sum((stimDataNoAmb$dAnnoyMean - mean(stimDataNoAmb$dAnnoyMean))^2)
 
-eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m9dpredMeans,
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m9jpredMeans,
                      measured_target='dAnnoyMean', measured_ci_low='dAnnoyMeanCI_Low',
                      measured_ci_high='dAnnoyMeanCI_High', fitted='estimate')
 
 # using ggplot, plot the predicted fit against the responses in predictMeans
-ggplot(data=cbind(m9dpredMeans,
+ggplot(data=cbind(m9jpredMeans,
                   response=stimDataNoAmb$dAnnoyMean,
                   responseCI_Low=stimDataNoAmb$dAnnoyMeanCI_Low,
                   responseCI_High=stimDataNoAmb$dAnnoyMeanCI_High)) +
@@ -4183,13 +4384,13 @@ if (saveplots){
 
 ```{r}
 
-pred_mod <- m9d
+pred_mod <- m9j
 fitDat <- insight::get_data(pred_mod)
 vc <- vcov(pred_mod, type="bias-corrected")
 
 n_sweep  <- 25
 
-x_main    <- "Detect0p5dBIntMaxLRScl"
+x_main    <- "Detect0p1dBIntMaxLRScl"
 
 x_sweep <- seq(min(stimDataNoAmb[[x_main]]),
                max(stimDataNoAmb[[x_main]]),
@@ -4198,7 +4399,7 @@ x_sweep <- seq(min(stimDataNoAmb[[x_main]]),
 q_levels <- c(0.1, 0.5, 0.9)            # quantiles used for "low / mid / high" slices
 
 
-m9dpred <- marginaleffects::avg_predictions(pred_mod, fitDat,
+m9jpred <- marginaleffects::avg_predictions(pred_mod, fitDat,
                                 variables = (list(x_sweep) |> setNames(x_main)),
                               by=c(x_main),
                               vcov=vc,
@@ -4206,76 +4407,12 @@ m9dpred <- marginaleffects::avg_predictions(pred_mod, fitDat,
   add_original_units(subjDataNoAmb.medScaling)
 
 
-m9dpredEvt <- marginaleffects::avg_predictions(pred_mod, fitDat,
+m9jpredEvt <- marginaleffects::avg_predictions(pred_mod, fitDat,
                                 variables = (list(x_sweep) |> setNames(x_main)),
                               by=c(x_main, "UASEvents"),
                               vcov=vc,
                               transform=transform_dAnnoy) |>
   add_original_units(subjDataNoAmb.medScaling)
-
-
-# sqm 1
-sqm1 <- "UASSharpAurISO305ExMaxLRScl"
-sqm1_orig <- subjDataNoAmb.medScaling$variable[subjDataNoAmb.medScaling$new_variable == sqm1]
-sqm1_q <- unname(quantile(stimDataNoAmb[[sqm1]], q_levels))
-grid_vars <- list(
-  x_sweep, 
-  sqm1_q
-) |> setNames(c(x_main, sqm1))
-
-m9dpredS <- marginaleffects::avg_predictions(pred_mod, fitDat,
-                                variables = grid_vars,
-                                by=c(x_main, names(grid_vars)[-1]),
-                                vcov=vc,
-                                transform=transform_dAnnoy) |>
-  add_original_units(subjDataNoAmb.medScaling) |>
-  dplyr::mutate(dplyr::across(
-      dplyr::all_of(c(names(grid_vars)[-1], sqm1_orig)),
-      ~ num_factor(.x, digits=1)
-    ))
-
-# sqm 2
-sqm2 <- "UASImpulsSHMAvgMaxLR"          # not centred: used in original units
-sqm2_orig <- sqm2
-sqm2_q <- unname(quantile(stimDataNoAmb[[sqm2]], q_levels))
-grid_vars <- list(
-  x_sweep,
-  sqm2_q
-) |> setNames(c(x_main, sqm2))
-
-m9dpredI <- marginaleffects::avg_predictions(pred_mod, fitDat,
-                                variables = grid_vars,
-                                by=c(x_main, names(grid_vars)[-1]),
-                                vcov=vc,
-                                transform=transform_dAnnoy) |>
-  add_original_units(subjDataNoAmb.medScaling) |>
-  dplyr::mutate(dplyr::across(
-      dplyr::all_of(sqm2),
-      ~ num_factor(.x, digits=2)
-    ))
-
-# sqm 1 x 3 interaction
-sqm3 <- "UASTonalAwSHMInt05ExMaxLRScl"
-q1 <- 0.1
-q2 <- 0.9
-sqm1_sweep <- seq(-0.8, 0.72, by=0.3)
-sqm3_q <- to_model(unname(quantile(stimDataNoAmb$UASTonalAwSHMInt05ExMaxLR, c(q1, q2))),
-                   sqm3, subjDataNoAmb.medScaling)
-grid_vars <- list(
-  x_sweep, 
-  sqm1_sweep,
-  sqm3_q
-) |> setNames(c(x_main, sqm1, sqm3))
-
-m9dpredST <- marginaleffects::avg_predictions(pred_mod, newdata=fitDat,
-                                              variables = grid_vars,
-                                          by = c(x_main, sqm1, sqm3),
-                                          vcov = vc, transform=transform_dAnnoy) |>
-  add_original_units(subjDataNoAmb.medScaling) |>
-  dplyr::mutate(UASSharpAurISO305ExMaxLR = num_factor(UASSharpAurISO305ExMaxLR),
-                UASTonalAwSHMInt05ExMaxLR     = num_factor(UASTonalAwSHMInt05ExMaxLR))
-
-gc()
 
 
 ```
@@ -4288,9 +4425,9 @@ plot_theme <- theme(panel.grid = element_blank(), aspect.ratio=1.35,
                     text      = element_text(family = "serif", size = 16),
                     axis.text = element_text(family = "serif", size = 14))
 
-x_labels <- c(Detect0p5dBIntMaxLRScl = expression(paste(UAS~italic(d*"'")[Sigma*",max,"*0.5*s]*","~dB~re.~1)))
+x_labels <- c(Detect0p1dBIntMaxLRScl = expression(paste(UAS~italic(d*"'")[Sigma*",max,"*0.1*s]*","~dB~re.~1)))
 
-p1 <- ggplot(data=m9dpred) +
+p1 <- ggplot(data=m9jpred) +
   plot_theme +
   theme(axis.title.x=element_blank(),
         axis.text.x=element_blank(),
@@ -4314,12 +4451,14 @@ p1 <- ggplot(data=m9dpred) +
 
     scale_orig(x_main, subjDataNoAmb.medScaling, by = 10, digits = 0) +
     
-    scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
+    scale_y_continuous(breaks=seq(-10, 10, by=1)) +
     
+    coord_cartesian(ylim=c(-2, 8)) +
+  
     labs(x=x_labels[1], y="Mean change in annoyance")
 
 
-p2 <- ggplot(data=m9dpredEvt) +
+p2 <- ggplot(data=m9jpredEvt) +
     plot_theme +
 
     geom_point(data=stimDataNoAmb.medPlot,
@@ -4340,110 +4479,31 @@ p2 <- ggplot(data=m9dpredEvt) +
 
     scale_orig(x_main, subjDataNoAmb.medScaling, by = 10, digits = 0) +
     
-    scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
-    
-    labs(x=x_labels[1], y="Mean change in annoyance")
-
-
-sqm_title <- expression(paste(UAS~italic(S)[5]*","~acum[A~"|"~"M-G-S"]))
-p3 <- ggplot(data=m9dpredS) +
-    plot_theme +
-  theme(axis.title.x=element_blank(),
-        axis.text.x=element_blank(),
-        axis.ticks.x=element_blank()) +
-    
-    geom_point(data=stimDataNoAmb.medPlot,
-               aes(x=.data[[x_main]], y=dAnnoyMean,
-                   colour=.data[[sqm1_orig]]),
-               alpha=0.55, size=2) +
-    scale_color_viridis_c(option='rocket', direction=1,
-                          breaks=to_original(sqm1_q, sqm1, subjDataNoAmb.medScaling),
-                        begin = 0.2, end = 0.8, labels=\(x) sprintf("%.1f", x),
-                        guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-
-    ggnewscale::new_scale_colour() +
+    scale_y_continuous(breaks=seq(-10, 10, by=1)) +
   
-    geom_ribbon(aes(x=.data[[x_main]], ymin=conf.low, ymax=conf.high, fill=.data[[sqm1_orig]]),
-                alpha=0.15) +
-    geom_line(aes(x=.data[[x_main]], y=estimate, colour=.data[[sqm1_orig]]), linewidth=1) +
-    
-    scale_color_viridis_d(option='rocket', direction=1, begin = 0.2, end = 0.8,
-                        guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-    scale_fill_viridis_d(option='rocket', direction=1, begin = 0.2, end = 0.8,
-                       guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-  
-    scale_orig(x_main, subjDataNoAmb.medScaling, by = 10, digits = 0) +
-    
-    scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
+    coord_cartesian(ylim=c(-2, 8)) +
     
     labs(x=x_labels[1], y="Mean change in annoyance")
 
-sqm_title <- expression(paste(UAS~bar(italic(I)[italic(N)])*","~sone["W-R"~"|"~"Z"]))
-p4 <- ggplot(data=m9dpredI) +
-    plot_theme +
 
-    geom_point(data=stimDataNoAmb.medPlot,
-               aes(x=.data[[x_main]], y=dAnnoyMean,
-                   colour=.data[[sqm2_orig]]),
-               alpha=0.55, size=2) +
-    scale_color_viridis_c(option='plasma', direction=1,
-                          breaks=sqm2_q,
-                          begin = 0.2, end = 0.8, labels=\(x) sprintf("%.2f", x),
-                        guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-
-    ggnewscale::new_scale_colour() +
-
-    geom_ribbon(aes(x=.data[[x_main]], ymin=conf.low, ymax=conf.high, fill=.data[[sqm2_orig]]),
-                alpha=0.15) +
-    geom_line(aes(x=.data[[x_main]], y=estimate, colour=.data[[sqm2_orig]]), linewidth=1) +
-
-    scale_color_viridis_d(option='plasma', direction=1, begin = 0.2, end = 0.8,
-                        guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-    scale_fill_viridis_d(option='plasma', direction=1, begin = 0.2, end = 0.8,
-                       guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-
-    scale_orig(x_main, subjDataNoAmb.medScaling, by = 10, digits = 0) +
-
-    scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
-
-    labs(x=x_labels[1], y="Mean change in annoyance")
-
-p5 <- plot_slice(m9dpredST, stimDataNoAmb,
-                 x = "Detect0p5dBIntMaxLR", y = "dAnnoyMean",
-                 colour_v = "UASSharpAurISO305ExMaxLR",
-                 facet_v  = "UASTonalAwSHMInt05ExMaxLR",
-                 facet_labeller = label_bquote(rows = UAS~italic(T)[a*Sigma*5]*","~tu[SHM] %->%
-                                                 .(as.character(UASTonalAwSHMInt05ExMaxLR))),
-                 q = c(q1, q2), option = "mako",
-                 colour_title = expression(paste(UAS~italic(S)[5]*","~acum[A~"|"~"M-G-S"])),
-                 colour_breaks = to_original(sqm1_sweep,
-                                             sqm1, subjDataNoAmb.medScaling)) +
-  scale_x_continuous(breaks = scales::breaks_width(10)) +
-  scale_y_continuous(breaks = seq(-10, 10, by = 1)) +
-  coord_cartesian(ylim = c(-2, 8)) +
-  labs(x = x_labels[1],
-       y = "Mean change in annoyance") +
-  plot_theme
-
-(p1 / p2) | p5
+p1 | p2
 
 if (saveplots) {
-  filename <- "PtsABdAnnoyMn_PredMod_DetSQnet_EnvEvtsSQMs_geeQb"
+  filename <- "PtsABdAnnoyMn_PredMod_DetSQnet_EnvEvtsgeeQb"
   
-  save_fig(filename, width=10, height=8, outFigPath)
+  save_fig(filename, width=10, height=4, outFigPath)
   
 }
 
 
 ```
+
 ### generate deployment version
 
 ```{r}
 
-m9d_deploy <- deploy_mean_model(m9d,
-                               centred_vars=list(Detect0p5dBIntMaxLRScl="Detect0p5dBIntMaxLR",
-                                                 UASTonalAwSHMInt05ExMaxLRScl="UASTonalAwSHMInt05ExMaxLR",
-                                                 UASSharpAurISO305ExMaxLRScl="UASSharpAurISO305ExMaxLR"),
+m9j_deploy <- deploy_mean_model(m9j,
+                               centred_vars=list(Detect0p1dBIntMaxLRScl="Detect0p1dBIntMaxLR"),
                                scaling_data=subjDataNoAmb.med,
                                PartTrialNumberStd=0, coef_simplify=T, verbose=TRUE)
 
@@ -4456,16 +4516,16 @@ m9d_deploy <- deploy_mean_model(m9d,
 # save the model
 if (savedata) {
   filename = "dA_Det_Qb"
-  saveRDS(m8, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
+  saveRDS(m8c, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
   
   filename = "dA_Det_Qb_deploy"
-  saveRDS(m8_deploy, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
+  saveRDS(m8c_deploy, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
   
   filename = "dA_DetSQnet_Qb"
-  saveRDS(m9d, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
+  saveRDS(m9j, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
 
   filename = "dA_DetSQnet_Qb_deploy"
-  saveRDS(m9d_deploy, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
+  saveRDS(m9j_deploy, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
   
 }
 
@@ -4478,13 +4538,13 @@ if (savedata) {
 ```{r}
 
 m10formula <- dAnnoyanceOrdBetaScl ~ PartTrialNumberStd +
-  I(exp(0.026*Detect0p5dBIntMaxLRScl))*I(log10(UASEvents) - 0.0906525) +
+  I(exp(0.026*Detect0p1dBIntMaxLRScl))*I(log10(UASEvents) - 0.0906525) +
   dTonalSHMIntAvgMaxLRScl*dSharpAurISO3PowAvgMaxLRScl +
   dImpulsLoudWZAvgMaxLR + dFluctECMA10ExBin +
   dRoughFZ05ExMaxLR
 
 m10bformula <- dAnnoyanceOrdBetaScl ~ PartTrialNumberStd +
-  I(exp(0.026*Detect0p5dBIntMaxLRScl)) + I(log10(UASEvents) - 0.0906525) +
+  I(exp(0.026*Detect0p1dBIntMaxLRScl)) + I(log10(UASEvents) - 0.0906525) +
   dTonalSHMIntAvgMaxLRScl*dSharpAurISO3PowAvgMaxLRScl +
   dImpulsLoudWZAvgMaxLR + dFluctECMA10ExBin +
   dRoughFZ05ExMaxLR
@@ -4495,7 +4555,7 @@ m10Data <- subjDataNoAmb.med[, c(ID='ID', StimID='StimID', TrialNumber='TrialNum
 
 
 m10cformula <- dAnnoyanceOrdBetaScl ~ PartTrialNumberStd +
-  I(exp(0.026*Detect0p5dBIntMaxLRScl))*I(log10(UASEvents) - 0.0906525) +
+  I(exp(0.026*Detect0p1dBIntMaxLRScl))*I(log10(UASEvents) - 0.0906525) +
   dTonalSHMIntAvgMaxLRScl*dSharpAurISO3PowAvgMaxLRScl +
   dImpulsSHM05ExMaxLR + dFluctECMA10ExBin +
   dRoughFZ05ExMaxLR
@@ -4572,7 +4632,6 @@ m10b_cv <- cv_glmgee(m10b, id_col="ID", waves_col="TrialNumber", K=cv_folds, see
                   workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
-
 m10c_cv <- cv_glmgee(m10c, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
                   data=na.omit(m10cData), agg_cols="StimID",
                   return_predictions=TRUE,
@@ -4580,11 +4639,12 @@ m10c_cv <- cv_glmgee(m10c, id_col="ID", waves_col="TrialNumber", K=cv_folds, see
                   workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
-geeModelPerformance(m1b, m2, m3d, m4, m5d, m6, m7d, m8, m9d, m10, m10b,
+geeModelPerformance(m1b, m2, m3d, m4, m5d, m6, m7d, m8c, m9j, m10, m10b,
                     m10c, transform=transform_dAnnoy)
 
 compare_cv_results(list(m1b=m1b_cv, m2=m2_cv, m3d=m3d_cv, m4=m4_cv, m5d=m5d_cv,
-                        m6=m6_cv, m7d=m7d_cv, m8=m8_cv, m9d=m9d_cv, m10=m10_cv, m10b=m10b_cv, m10c=m10c_cv))
+                        m6=m6_cv, m7d=m7d_cv, m8c=m8c_cv, m9j=m9j_cv, m10=m10_cv,
+                        m10b=m10b_cv, m10c=m10c_cv))
 
 ```
 
@@ -4758,9 +4818,48 @@ ggplot(coefficient_paths, aes(x = lambda, y = estimate, color = term)) +
 
 ```{r}
 
-m10eformula <- update(m10cformula, . ~ . - dImpulsSHM05ExMaxLR -
-                        dFluctECMA10ExBin - dRoughFZ05ExMaxLR)
+m10eformula <- update(m10cformula, . ~ . - dImpulsSHM05ExMaxLR)
 m10eformula
+
+m10fformula <- update(m10cformula, . ~ . - dImpulsSHM05ExMaxLR -
+                        dRoughFZ05ExMaxLR)
+m10fformula
+
+m10gformula <- update(m10cformula, . ~ . - dImpulsSHM05ExMaxLR -
+                        dFluctECMA10ExBin - dRoughFZ05ExMaxLR)
+m10gformula
+
+m10hformula <- update(m10cformula, . ~ . - dImpulsSHM05ExMaxLR -
+                        dRoughFZ05ExMaxLR -
+                        dTonalSHMIntAvgMaxLRScl:dSharpAurISO3PowAvgMaxLRScl)
+m10hformula
+
+
+m10iformula <- update(m10cformula, . ~ . - dImpulsSHM05ExMaxLR -
+                        dRoughFZ05ExMaxLR -
+                        dTonalSHMIntAvgMaxLRScl:dSharpAurISO3PowAvgMaxLRScl -
+                        I(exp(0.026*Detect0p1dBIntMaxLRScl)):I(log10(UASEvents) - 0.0906525))
+m10iformula
+
+m10jformula <- update(m10cformula, . ~ . - dImpulsSHM05ExMaxLR -
+                        dRoughFZ05ExMaxLR - dFluctECMA10ExBin -
+                        dTonalSHMIntAvgMaxLRScl:dSharpAurISO3PowAvgMaxLRScl -
+                        I(exp(0.026*Detect0p1dBIntMaxLRScl)):I(log10(UASEvents) - 0.0906525))
+m10jformula
+
+m10kformula <- update(m10cformula, . ~ . - dRoughFZ05ExMaxLR)
+m10kformula
+
+m10lformula <- update(m10cformula, . ~ . - dFluctECMA10ExBin)
+m10lformula
+
+m10mformula <- update(m10cformula, . ~ . - dFluctECMA10ExBin - dRoughFZ05ExMaxLR)
+m10mformula
+
+m10nformula <- update(m10cformula, . ~ . - dFluctECMA10ExBin -
+                        dImpulsSHM05ExMaxLR)
+m10nformula
+
 
 ```
 
@@ -4771,6 +4870,42 @@ m10eformula
 ```{r}
 
 geeCorStr(m10eformula, data=m10cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m10fformula, data=m10cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m10gformula, data=m10cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m10hformula, data=m10cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m10iformula, data=m10cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m10jformula, data=m10cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m10kformula, data=m10cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m10lformula, data=m10cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m10mformula, data=m10cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
+          transform=transform_dAnnoy)
+
+geeCorStr(m10nformula, data=m10cData, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE,
           transform=transform_dAnnoy)
 
@@ -4785,7 +4920,61 @@ m10e <- glmtoolbox::glmgee(m10eformula, data=m10cData,
                           id=ID, waves=TrialNumber,
                           corstr='exchangeable')
 
+m10f <- glmtoolbox::glmgee(m10fformula, data=m10cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+m10g <- glmtoolbox::glmgee(m10gformula, data=m10cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+m10h <- glmtoolbox::glmgee(m10hformula, data=m10cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+m10i <- glmtoolbox::glmgee(m10iformula, data=m10cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+m10j <- glmtoolbox::glmgee(m10jformula, data=m10cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+m10k <- glmtoolbox::glmgee(m10kformula, data=m10cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+m10l <- glmtoolbox::glmgee(m10lformula, data=m10cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+m10m <- glmtoolbox::glmgee(m10mformula, data=m10cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+m10n <- glmtoolbox::glmgee(m10nformula, data=m10cData,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
 geeParams(m10e, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m10f, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m10g, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m10h, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m10i, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m10j, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m10k, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m10l, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m10m, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m10n, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
 
 ```
 
@@ -4793,16 +4982,83 @@ geeParams(m10e, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FA
 
 ```{r}
 
-m10e_cv <- cv_glmgee(m10e, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
-                    data=na.omit(m10Data), agg_cols="StimID",
+m10e_cv <- cv_glmgee(m10e, id_col="ID", waves_col="TrialNumber",
+                     K=cv_folds, seed=cv_seed,
+                    data=na.omit(m10cData), agg_cols="StimID",
                     return_predictions=TRUE,
                     backtransform_fn=transform_dAnnoy,
                     workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
-geeModelPerformance(m10c, m10e, transform=transform_dAnnoy)
+m10f_cv <- cv_glmgee(m10f, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m10cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
-compare_cv_results(list(m10c=m10c_cv, m10e=m10e_cv))
+m10g_cv <- cv_glmgee(m10g, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m10cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+m10h_cv <- cv_glmgee(m10h, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m10cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+m10i_cv <- cv_glmgee(m10i, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m10cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+m10j_cv <- cv_glmgee(m10j, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m10cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+m10k_cv <- cv_glmgee(m10k, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m10cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+m10l_cv <- cv_glmgee(m10l, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m10cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+m10m_cv <- cv_glmgee(m10m, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m10cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+m10n_cv <- cv_glmgee(m10n, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                    data=na.omit(m10cData), agg_cols="StimID",
+                    return_predictions=TRUE,
+                    backtransform_fn=transform_dAnnoy,
+                    workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+geeModelPerformance(m10c, m10e, m10f, m10g, m10h, m10i, m10j, m10k, m10l, m10m,
+                    m10n, transform=transform_dAnnoy)
+
+compare_cv_results(list(m10c=m10c_cv, m10e=m10e_cv, m10f=m10f_cv, m10g=m10g_cv,
+                        m10h=m10h_cv, m10i=m10i_cv, m10j=m10j_cv, m10k=m10k_cv,
+                        m10l=m10l_cv, m10m=m10m_cv, m10n=m10n_cv))
 
 ```
 
@@ -4810,36 +5066,36 @@ compare_cv_results(list(m10c=m10c_cv, m10e=m10e_cv))
 
 ```{r, fig.width=12, fig.height=4}
 
-m10e.resP <- residuals(m10e, type="pearson", plot.it=FALSE,
+m10l.resP <- residuals(m10l, type="pearson", plot.it=FALSE,
                       pch=1, col=mycolours[3], identify=10)
 
-gee_residplot(m10e, residual_vals=m10e.resP,
+gee_residplot(m10l, residual_vals=m10l.resP,
               colour=mycolours[3], alpha=0.3) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4, text=element_text (family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Fitted values", y="Standardised Pearson residuals")
 
-m10e.resM <- residuals(m10e, type="mahalanobis", plot.it=FALSE)
+m10l.resM <- residuals(m10l, type="mahalanobis", plot.it=FALSE)
 
 # plot Mahalanobis residuals with ggplot2 on a stem plot replacing the index by the corresponding participant ID
-geeCluster_stemplot(m10e,
-                    clusterVar=m10e.resM,
+geeCluster_stemplot(m10l,
+                    clusterVar=m10l.resM,
                     colour=mycolours[2], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Mahalanobis distance")
 
-m10e.Cook <- cooks.distance(m10e, plot.it=FALSE)
+m10l.Cook <- cooks.distance(m10l, plot.it=FALSE)
 
-geeCluster_stemplot(m10e, clusterVar=m10e.Cook,
+geeCluster_stemplot(m10l, clusterVar=m10l.Cook,
                     colour=mycolours[4], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Cook's distance")
 
-glmgee_vif(m10e)
+glmgee_vif(m10l)
 
 ```
 
@@ -4847,21 +5103,21 @@ glmgee_vif(m10e)
 
 ```{r}
 
-m10epredMeans <- marginaleffects::avg_predictions(m10e, newdata=na.omit(m10Data),
+m10lpredMeans <- marginaleffects::avg_predictions(m10l, newdata=na.omit(m10cData),
                                                   by=c("StimID"),
-                                                  vcov=vcov(m10e, type='bias-corrected'),
+                                                  vcov=vcov(m10l, type='bias-corrected'),
                                                  type='response',
                                                 transform=transform_dAnnoy) |>
   dplyr::arrange(StimID)
 
-R2means <- 1 - sum((stimDataNoAmb$dAnnoyMean - m10epredMeans$estimate)^2)/sum((stimDataNoAmb$dAnnoyMean - mean(stimDataNoAmb$dAnnoyMean))^2)
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyMean - m10lpredMeans$estimate)^2)/sum((stimDataNoAmb$dAnnoyMean - mean(stimDataNoAmb$dAnnoyMean))^2)
 
-eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m10epredMeans,
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m10lpredMeans,
                      measured_target='dAnnoyMean', measured_ci_low='dAnnoyMeanCI_Low',
                      measured_ci_high='dAnnoyMeanCI_High', fitted='estimate')
 
 # using ggplot, plot the predicted fit against the responses in predictMeans
-ggplot(data=cbind(m10epredMeans,
+ggplot(data=cbind(m10lpredMeans,
                   response=stimDataNoAmb$dAnnoyMean,
                   responseCI_Low=stimDataNoAmb$dAnnoyMeanCI_Low,
                   responseCI_High=stimDataNoAmb$dAnnoyMeanCI_High)) +
@@ -4904,13 +5160,13 @@ if (saveplots){
 
 ```{r}
 
-pred_mod <- m10e
+pred_mod <- m10l
 fitDat <- insight::get_data(pred_mod)
 vc <- vcov(pred_mod, type="bias-corrected")
 
 n_sweep  <- 25
 
-x_main    <- "Detect0p5dBIntMaxLRScl"
+x_main    <- "Detect0p1dBIntMaxLRScl"
 
 x_sweep <- seq(min(stimDataNoAmb[[x_main]]),
                max(stimDataNoAmb[[x_main]]),
@@ -4919,7 +5175,7 @@ x_sweep <- seq(min(stimDataNoAmb[[x_main]]),
 q_levels <- c(0.1, 0.5, 0.95)            # quantiles used for "low / mid / high" slices
   
 
-m10epred <- marginaleffects::avg_predictions(pred_mod, fitDat,
+m10lpred <- marginaleffects::avg_predictions(pred_mod, fitDat,
                                 variables = (list(x_sweep) |> setNames(x_main)),
                               by=c(x_main),
                               vcov=vc,
@@ -4927,7 +5183,7 @@ m10epred <- marginaleffects::avg_predictions(pred_mod, fitDat,
   add_original_units(subjDataNoAmb.medScaling)
 
 
-m10epredEvt <- marginaleffects::avg_predictions(pred_mod, fitDat,
+m10lpredEvt <- marginaleffects::avg_predictions(pred_mod, fitDat,
                                 variables = (list(x_sweep) |> setNames(x_main)),
                               by=c(x_main, "UASEvents"),
                               vcov=vc,
@@ -4943,7 +5199,7 @@ sqm1_q <- to_model(unname(quantile(stimDataNoAmb[[sqm1_orig]], q_levels)),
                    sqm1, subjDataNoAmb.medScaling)
 grid_vars <- list(x_sweep, sqm1_q) |> setNames(c(x_main, sqm1))
 
-m10epredT <- marginaleffects::avg_predictions(pred_mod, fitDat,
+m10lpredT <- marginaleffects::avg_predictions(pred_mod, fitDat,
                 variables = grid_vars, by = c(x_main, names(grid_vars)[-1]),
                 vcov = vc, transform = transform_dAnnoy) |>
   add_original_units(subjDataNoAmb.medScaling) |>
@@ -4956,7 +5212,7 @@ sqm2_q <- to_model(unname(quantile(stimDataNoAmb[[sqm2_orig]], q_levels)),
                    sqm2, subjDataNoAmb.medScaling)
 grid_vars <- list(x_sweep, sqm2_q) |> setNames(c(x_main, sqm2))
 
-m10epredS <- marginaleffects::avg_predictions(pred_mod, fitDat,
+m10lpredS <- marginaleffects::avg_predictions(pred_mod, fitDat,
                 variables = grid_vars, by = c(x_main, names(grid_vars)[-1]),
                 vcov = vc, transform = transform_dAnnoy) |>
   add_original_units(subjDataNoAmb.medScaling) |>
@@ -4970,7 +5226,7 @@ sqm2_q2 <- to_model(unname(quantile(stimDataNoAmb[[sqm2_orig]], c(q1, q2))),
                     sqm2, subjDataNoAmb.medScaling)
 grid_vars <- list(x_sweep, sqm1_sweep, sqm2_q2) |> setNames(c(x_main, sqm1, sqm2))
 
-m10epredST <- marginaleffects::avg_predictions(pred_mod, newdata = fitDat,
+m10lpredST <- marginaleffects::avg_predictions(pred_mod, newdata = fitDat,
                 variables = grid_vars, by = c(x_main, sqm1, sqm2),
                 vcov = vc, transform = transform_dAnnoy) |>
   add_original_units(subjDataNoAmb.medScaling) |>
@@ -4990,9 +5246,9 @@ plot_theme <- theme(panel.grid = element_blank(), aspect.ratio=1.35,
                     text      = element_text(family = "serif", size = 16),
                     axis.text = element_text(family = "serif", size = 14))
 
-x_labels <- c(Detect0p5dBIntMaxLRScl = expression(paste("UAS"~italic(d*"'")[Sigma*",max,"*0.5*s]*","~dB~re.~1)))
+x_labels <- c(Detect0p1dBIntMaxLRScl = expression(paste("UAS"~italic(d*"'")[Sigma*",max,"*0.1*s]*","~dB~re.~1)))
 
-p1 <- ggplot(data=m10epred) +
+p1 <- ggplot(data=m10lpred) +
   plot_theme +
   theme(axis.title.x=element_blank(),
         axis.text.x=element_blank(),
@@ -5021,7 +5277,7 @@ p1 <- ggplot(data=m10epred) +
     labs(x=x_labels[1], y="Mean change in annoyance")
 
 
-p2 <- ggplot(data=m10epredEvt) +
+p2 <- ggplot(data=m10lpredEvt) +
     plot_theme +
 
     geom_point(data=stimDataNoAmb.medPlot,
@@ -5048,7 +5304,7 @@ p2 <- ggplot(data=m10epredEvt) +
 
 
 sqm_title <- expression(paste(UAS~bar(Delta*italic(T))[Sigma]*","~tu[SHM]))
-p3 <- ggplot(data=m10epredT) +
+p3 <- ggplot(data=m10lpredT) +
     plot_theme +
   theme(axis.title.x=element_blank(),
         axis.text.x=element_blank(),
@@ -5081,7 +5337,7 @@ p3 <- ggplot(data=m10epredT) +
     labs(x=x_labels[1], y="Mean change in annoyance")
 
 sqm_title <- expression(paste(UAS~Delta*italic(S)^"*"*","~acum[A~"|"~"M-G-S"]))
-p4 <- ggplot(data=m10epredS) +
+p4 <- ggplot(data=m10lpredS) +
     plot_theme +
     
     geom_point(data=stimDataNoAmb.medPlot,
@@ -5110,8 +5366,8 @@ p4 <- ggplot(data=m10epredS) +
     
     labs(x=x_labels[1], y="Mean change in annoyance")
 
-p5 <- plot_slice(m10epredST, stimDataNoAmb,
-                 x = "Detect0p5dBIntMaxLR", y = "dAnnoyMean",
+p5 <- plot_slice(m10lpredST, stimDataNoAmb,
+                 x = "Detect0p1dBIntMaxLR", y = "dAnnoyMean",
                  colour_v = "dTonalSHMIntAvgMaxLR",
                  facet_v  = "dSharpAurISO3PowAvgMaxLR",
                  facet_labeller = label_bquote(rows = UAS~Delta*italic(S)^"*"*","~acum[A~"|"~"M-G-S"] %->%
@@ -5144,8 +5400,8 @@ if (saveplots) {
 
 ```{r}
 
-m10e_deploy <- deploy_mean_model(m10e,
-                               centred_vars=list(Detect0p5dBIntMaxLRScl="Detect0p5dBIntMaxLR",
+m10l_deploy <- deploy_mean_model(m10l,
+                               centred_vars=list(Detect0p1dBIntMaxLRScl="Detect0p1dBIntMaxLR",
                                                  dTonalSHMIntAvgMaxLRScl="dTonalSHMIntAvgMaxLR",
                                                  dSharpAurISO3PowAvgMaxLRScl="dSharpAurISO3PowAvgMaxLR"),
                                scaling_data=subjDataNoAmb.med,
@@ -5161,10 +5417,10 @@ m10e_deploy <- deploy_mean_model(m10e,
 if (savedata) {
 
   filename = "dA_DetdSQnet_Qb"
-  saveRDS(m10e, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
+  saveRDS(m10l, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
 
   filename = "dA_DetdSQnet_Qb_deploy"
-  saveRDS(m10e_deploy, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
+  saveRDS(m10l_deploy, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
 
 }
 
@@ -5277,13 +5533,13 @@ m11c_cv <- cv_glmgee(m11c, id_col="ID", waves_col="TrialNumber", K=cv_folds, see
                   workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
-geeModelPerformance(m1b, m2, m3d, m4, m5d, m6, m7d, m8, m9d, m10e,
+geeModelPerformance(m1b, m2, m3d, m4, m5d, m6, m7d, m8c, m9j, m10l,
                     m11, m11b, m11c,
                     transform=transform_dAnnoy)
 
 compare_cv_results(list(m1b=m1b_cv, m2=m2_cv, m3d=m3d_cv, m4=m4_cv, m5d=m5d_cv,
-                        m6=m6_cv, m7d=m7d_cv, m8=m8_cv, m9d=m9d_cv,
-                        m10e=m10e_cv, m11=m11_cv, m11b=m11b_cv, m11c=m11c_cv))
+                        m6=m6_cv, m7d=m7d_cv, m8c=m8c_cv, m9j=m9j_cv,
+                        m10l=m10l_cv, m11=m11_cv, m11b=m11b_cv, m11c=m11c_cv))
 
 ```
 
@@ -5810,8 +6066,8 @@ if (savedata) {
 
 dAnnoy_CV_res <- compare_cv_results(list(m1b=m1b_cv, m2=m2_cv, m3d=m3d_cv,
                                         m4=m4_cv, m5d=m5d_cv, m6=m6_cv,
-                                        m7d=m7d_cv, m8=m8_cv, m9d=m9d_cv,
-                                        m10e=m10e_cv, m11e=m11e_cv))
+                                        m7d=m7d_cv, m8c=m8c_cv, m9j=m9j_cv,
+                                        m10l=m10l_cv, m11e=m11e_cv))
 
 dAnnoy_CV_res
 
@@ -10629,7 +10885,6 @@ m19g_cv <- cv_glmgee(m19g, id_col="ID", waves_col="TrialNumber", K=cv_folds, see
           cv_aggregated_metrics() |>
   cv_binary_metrics()
 
-
 geeModelPerformance(m12, m13, m14h, m15c, m16h, m17, m18d, m19, m19f, m19g)
 
 compare_cv_results(list(m12=m12_cv, m13=m13_cv, m14h=m14h_cv,
@@ -10972,12 +11227,21 @@ m20Data <- subjDataNoAmb.med[, c(ID='ID', StimID='StimID', TrialNumber='TrialNum
                                  all.vars(m20formula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dHighAnnoy))
 
-m20bformula <- dHighAnnoy ~ PartTrialNumberStd + Detect0p5dBIntEx50MaxLRScl*I(log10(UASEvents) - 0.0906525)
+m20bformula <- dHighAnnoy ~ PartTrialNumberStd + Detect0p1dBMaxEx50MaxLRScl*I(log10(UASEvents) - 0.0906525)
 m20bformula
 
 m20bData <- subjDataNoAmb.med[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                   all.vars(m20bformula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dHighAnnoy))
+
+
+m20cformula <- dHighAnnoy ~ PartTrialNumberStd + Detect0p5dBMaxEx50MaxLRScl*I(log10(UASEvents) - 0.0906525)
+m20cformula
+
+m20cData <- subjDataNoAmb.med[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
+                                  all.vars(m20cformula)), drop=FALSE] |>
+  dplyr::filter(!is.na(TrialNumber) & !is.na(dHighAnnoy))
+
 
 ```
 
@@ -10991,6 +11255,9 @@ geeCorStr(m20formula, data=m20Data, family=binomial(link='logit'),
           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
 geeCorStr(m20bformula, data=m20bData, family=binomial(link='logit'),
+          id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
+
+geeCorStr(m20cformula, data=m20cData, family=binomial(link='logit'),
           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
 ```
@@ -11009,8 +11276,14 @@ m20b <- glmtoolbox::glmgee(m20bformula, data=m20bData,
                          id=ID, waves=TrialNumber,
                          corstr='exchangeable')
 
+m20c <- glmtoolbox::glmgee(m20cformula, data=m20cData,
+                           family=binomial(link='logit'),
+                           id=ID, waves=TrialNumber,
+                           corstr='exchangeable')
+
 geeParams(m20, ci=0.95, exponentiate=TRUE, varest='bias-corrected', verbose=FALSE)
 geeParams(m20b, ci=0.95, exponentiate=TRUE, varest='bias-corrected', verbose=FALSE)
+geeParams(m20c, ci=0.95, exponentiate=TRUE, varest='bias-corrected', verbose=FALSE)
 
 ```
 
@@ -11032,11 +11305,19 @@ m20b_cv <- cv_glmgee(m20b, id_col="ID", waves_col="TrialNumber", K=cv_folds, see
           cv_aggregated_metrics() |>
   cv_binary_metrics()
 
-geeModelPerformance(m12, m13, m14h, m15c, m16h, m17, m18d, m19g, m20, m20b)
+m20c_cv <- cv_glmgee(m20c, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                                data=na.omit(m20cData), agg_cols="StimID",
+                                return_predictions=TRUE,
+                                workers=n_cores) |>
+          cv_aggregated_metrics() |>
+  cv_binary_metrics()
+
+geeModelPerformance(m12, m13, m14h, m15c, m16h, m17, m18d, m19g, m20, m20b,
+                    m20c)
 
 compare_cv_results(list(m12=m12_cv, m13=m13_cv, m14h=m14h_cv,
                         m15c=m15c_cv, m16h=m16h_cv, m17=m17_cv, m18d=m18d_cv,
-                        m19g=m19g_cv, m20=m20_cv, m20b=m20b_cv))
+                        m19g=m19g_cv, m20=m20_cv, m20b=m20b_cv, m20c=m20c_cv))
 
 ```
 
@@ -11044,19 +11325,19 @@ compare_cv_results(list(m12=m12_cv, m13=m13_cv, m14h=m14h_cv,
 
 ```{r}
 
-m20bpredMeans <- avg_predictions_hybrid(m20b, newdata=na.omit(m20bData),
+m20cpredMeans <- avg_predictions_hybrid(m20c, newdata=na.omit(m20cData),
                                       by=c("StimID"),
-                                      vcov=vcov(m20b, type='bias-corrected')) |>
+                                      vcov=vcov(m20c, type='bias-corrected')) |>
   dplyr::arrange(StimID)
 
-R2means <- 1 - sum((stimDataNoAmb$dHighAnnoyProp - m20bpredMeans$estimate)^2)/sum((stimDataNoAmb$dHighAnnoyProp - mean(stimDataNoAmb$dHighAnnoyProp))^2)
+R2means <- 1 - sum((stimDataNoAmb$dHighAnnoyProp - m20cpredMeans$estimate)^2)/sum((stimDataNoAmb$dHighAnnoyProp - mean(stimDataNoAmb$dHighAnnoyProp))^2)
 
-eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m20bpredMeans,
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m20cpredMeans,
                      measured_target='dHighAnnoyProp', measured_ci_low='dHighAnnoyPropCI_Low',
                      measured_ci_high='dHighAnnoyPropCI_High', fitted='estimate')
 
 # using ggplot, plot the predicted fit against the responses in predictMeans
-ggplot(data=cbind(m20bpredMeans,
+ggplot(data=cbind(m20cpredMeans,
                   response=stimDataNoAmb$dHighAnnoyProp,
                   responseCI_Low=stimDataNoAmb$dHighAnnoyPropCI_Low,
                   responseCI_High=stimDataNoAmb$dHighAnnoyPropCI_High)) +
@@ -11101,39 +11382,39 @@ if (saveplots){
 
 ```{r, fig.width=12, fig.height=4}
 
-m20b.resP <- residuals(m20b, type="pearson", plot.it=FALSE)
+m20c.resP <- residuals(m20c, type="pearson", plot.it=FALSE)
 
-used <- complete.cases(m20bData[all.vars(m20bformula)])
+used <- complete.cases(m20cData[all.vars(m20cformula)])
 
-arm::binnedplot(fitted(m20b), m20b.resP)
-arm::binnedplot(m20bData$Detect0p5dBIntEx50MaxLRScl[used], residuals(m20b, type = "pearson"),
-                 xlab = "Detect0p5dBIntEx50MaxLRScl")
-arm::binnedplot(m20bData$UASEvents[used], residuals(m20b, type = "pearson"),
+arm::binnedplot(fitted(m20c), m20c.resP)
+arm::binnedplot(m20cData$Detect0p5dBMaxEx50MaxLRScl[used], residuals(m20c, type = "pearson"),
+                 xlab = "Detect0p5dBMaxEx50MaxLRScl")
+arm::binnedplot(m20cData$UASEvents[used], residuals(m20c, type = "pearson"),
                  xlab = "UASEvents")
-arm::binnedplot(m20bData$PartTrialNumberStd[used], residuals(m20b, type = "pearson"),
+arm::binnedplot(m20cData$PartTrialNumberStd[used], residuals(m20c, type = "pearson"),
                  xlab = "PartTrialNumberStd")
 
-m20b.resM <- residuals(m20b, type="mahalanobis", plot.it=FALSE)
+m20c.resM <- residuals(m20c, type="mahalanobis", plot.it=FALSE)
 
 # plot Mahalanobis residuals with ggplot2 on a stem plot replacing the index by the corresponding participant ID
-geeCluster_stemplot(m20b,
-                    clusterVar=m20b.resM,
+geeCluster_stemplot(m20c,
+                    clusterVar=m20c.resM,
                     colour=mycolours[2], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Mahalanobis distance")
 
-m20b.Cook <- cooks.distance(m20b, plot.it=FALSE)
+m20c.Cook <- cooks.distance(m20c, plot.it=FALSE)
 
-geeCluster_stemplot(m20b, clusterVar=m20b.Cook,
+geeCluster_stemplot(m20c, clusterVar=m20c.Cook,
                     colour=mycolours[4], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Cook's distance")
 
-glmgee_vif(m20b)
+glmgee_vif(m20c)
 
 ```
 
@@ -11143,12 +11424,12 @@ glmgee_vif(m20b)
 
 ```{r}
 
-modelStep <- glmtoolbox::stepCriterion(model=m20b,
+modelStep <- glmtoolbox::stepCriterion(model=m20c,
                                        criterion='agpc', test='score',
                                        direction='backward',
                                        varest='bias-corrected')
 
-m20bformula
+m20cformula
 modelStep$final
 
 ```
@@ -11157,13 +11438,13 @@ modelStep$final
 
 ```{r}
 
-mf <- model.frame(m20bformula, data = m20bData)      # na.omit happens here
+mf <- model.frame(m20cformula, data = m20cData)      # na.omit happens here
 kept_rows <- as.integer(rownames(mf))               # original row indices actually retained
 
 y_matrix <- model.response(mf)
-X_matrix <- model.matrix(m20bformula, data=m20bData)[,-1]
+X_matrix <- model.matrix(m20cformula, data=m20cData)[,-1]
 
-StimID_kept <- m20bData$StimID[kept_rows]
+StimID_kept <- m20cData$StimID[kept_rows]
 
 set.seed(808)
 stim_folds <- setNames(
@@ -11175,19 +11456,19 @@ foldid <- stim_folds[as.character(StimID_kept)]
 stopifnot(length(foldid) == nrow(X_matrix), length(y_matrix) == nrow(X_matrix))
 
 set.seed(808)
-m20c <- glmnet::cv.glmnet(x=X_matrix, y=y_matrix, family=binomial(link='logit'),
+m20c_reg <- glmnet::cv.glmnet(x=X_matrix, y=y_matrix, family=binomial(link='logit'),
                           alpha=0.5, foldid=foldid, type.measure='deviance',
                           standardize=TRUE, lambda.min.ratio = 1e-20, nlambda = 5000)
 
-coef(m20c, s = "lambda.min")
-coef(m20c, s = "lambda.1se")
+coef(m20c_reg, s = "lambda.min")
+coef(m20c_reg, s = "lambda.1se")
 
 ```
 
 ```{r}
 
 # 1. Turn the glmnet path data into a clean data frame
-coefficient_paths <- broom::tidy(m20c$glmnet.fit, return_zeros=TRUE) |>
+coefficient_paths <- broom::tidy(m20c_reg$glmnet.fit, return_zeros=TRUE) |>
   dplyr::filter(term != "(Intercept)") # Exclude intercept to keep scale clean
 
 # 3. Create the ggplot
@@ -11197,11 +11478,11 @@ ggplot(coefficient_paths, aes(x = lambda, y = estimate, color = term)) +
   scale_color_manual(values = mycolours) +
   scale_x_log10() + # Lambda spans orders of magnitude, log-scale is best
   # scale_y_log10() +
-  geom_vline(xintercept = m20c$lambda.min, linetype = 'dotted', color = "grey", linewidth = 0.8) +
-  ggplot2::annotate("text", x = m20c$lambda.min*1.25, y = max(coefficient_paths$estimate) * 0.5, 
+  geom_vline(xintercept = m20c_reg$lambda.min, linetype = 'dotted', color = "grey", linewidth = 0.8) +
+  ggplot2::annotate("text", x = m20c_reg$lambda.min*1.25, y = max(coefficient_paths$estimate) * 0.5, 
            label = expression(paste("Minimum CV-error ",~lambda)), color = "black", angle = 90, vjust = 0.5) +
-  geom_vline(xintercept = m20c$lambda.1se, linetype = 'dotted', color = "grey", linewidth = 0.8) +
-  ggplot2::annotate("text", x = m20c$lambda.1se*1.25, y = max(coefficient_paths$estimate) * 0.5, 
+  geom_vline(xintercept = m20c_reg$lambda.1se, linetype = 'dotted', color = "grey", linewidth = 0.8) +
+  ggplot2::annotate("text", x = m20c_reg$lambda.1se*1.25, y = max(coefficient_paths$estimate) * 0.5, 
            label = expression(paste("1SE from minimum CV-error ",~lambda)), color = "black", angle = 90, vjust = 0.5) +
   labs(x = expression(Penalty*","~lambda),
       y = "Coefficient estimate",
@@ -11222,8 +11503,8 @@ ggplot(coefficient_paths, aes(x = lambda, y = estimate, color = term)) +
 
 ```{r}
 
-m20b_deploy <- deploy_mean_model(m20b,
-                                centred_vars = list(Detect0p5dBIntEx50MaxLRScl = "Detect0p5dBIntEx50MaxLR"),
+m20c_deploy <- deploy_mean_model(m20c,
+                                centred_vars = list(Detect0p5dBMaxEx50MaxLRScl = "Detect0p5dBMaxEx50MaxLR"),
                                 scaling_data = subjDataNoAmb.med,
                                 PartTrialNumberStd=0, coef_simplify=T, verbose=TRUE)
 
@@ -11236,7 +11517,7 @@ m20b_deploy <- deploy_mean_model(m20b,
 dHiAnnoy_CV_res <- compare_cv_results(list(m12=m12_cv, m13=m13_cv,
                                            m14h=m14h_cv, m15c=m15c_cv,
                                            m16h=m16h_cv, m17=m17_cv,
-                                           m18d=m18d_cv, m20b=m20b_cv,
+                                           m18d=m18d_cv, m20c=m20c_cv,
                                            m19g=m19g_cv))
 
 dHiAnnoy_CV_res

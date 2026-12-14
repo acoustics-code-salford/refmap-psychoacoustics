@@ -1605,8 +1605,8 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 1501
-mtry <- as.integer(length(iVars)/2.75)
+ntree <- 1001
+mtry <- as.integer(length(iVars)/2.25)
 
 ```
 
@@ -1726,7 +1726,7 @@ Selected metric
 
 ```{r}
 
-allVar <- "Detect0p5dBIntEx50MaxLR"
+allVar <- "Detect0p1dBIntEx50MaxLR"
 
 ```
 
@@ -1768,7 +1768,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <-2501
+ntree <- 5501
 mtry <- as.integer(length(iVars)/2.25)
 
 ```
@@ -1879,7 +1879,7 @@ Selected hyperparameters
 ```{r}
 
 ntree <- 501
-mtry <- as.integer(length(iVars)/1.5)
+mtry <- as.integer(length(iVars)/1.25)
 
 ```
 
@@ -1984,7 +1984,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 1501
+ntree <- 251
 mtry <- as.integer(length(iVars)/1.25)
 
 ```
@@ -2095,7 +2095,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 1501
+ntree <- 5501
 mtry <- as.integer(length(iVars)/1.25)
 
 ```
@@ -2201,7 +2201,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 251
+ntree <- 4001
 mtry <- as.integer(length(iVars)/1.25)
 
 ```
@@ -2306,7 +2306,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 501
+ntree <- 1001
 mtry <- as.integer(length(iVars)/1.25)
 
 ```
@@ -2411,7 +2411,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 4001
+ntree <- 501
 mtry <- as.integer(length(iVars)/1.5)
 
 ```
@@ -2616,7 +2616,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 4001
+ntree <- 1501
 mtry <- as.integer(length(iVars)/1.6)
 
 ```
@@ -4067,8 +4067,8 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 1501
-mtry <- as.integer(length(iVars)/2.25)
+ntree <- 2501
+mtry <- as.integer(length(iVars)/1.25)
 
 ```
 
@@ -4189,7 +4189,7 @@ Selected metric
 
 ```{r}
 
-allVar <- "UASLoudISO1PowAvg"
+allVar <- "UASLAF50ExMaxLR"
 
 ```
 
@@ -4231,7 +4231,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 501
+ntree <- 251
 mtry <- as.integer(length(iVars)/1.25)
 
 ```
@@ -4304,7 +4304,7 @@ Selected metric
 
 ```{r}
 
-allSharpVar <- "UASSharpAurISO1Med"
+allSharpVar <- "UASSharpAurISO105Ex"
 
 ```
 
@@ -4337,7 +4337,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 1001
+ntree <- 4001
 mtry <- as.integer(length(iVars)/1.25)
 
 ```
@@ -4412,7 +4412,7 @@ Selected metric
 
 ```{r}
 
-allTonLdVar <- "UASTonShpAurSHM05Ex"
+allTonLdVar <- "PartTonLdSHMPowAvg"
 
 ```
 
@@ -4443,7 +4443,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 1001
+ntree <- 501
 mtry <- as.integer(length(iVars)/1.25)
 
 ```
@@ -4553,7 +4553,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 501
+ntree <- 4001
 mtry <- as.integer(length(iVars)/1.25)
 
 ```
@@ -4627,7 +4627,7 @@ Selected metric
 
 ```{r}
 
-allFluctVar <- "UASFluctFZ05Ex"
+allFluctVar <- "UASFluctOV10Ex"
 
 ```
 
@@ -4659,7 +4659,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 501
+ntree <- 1501
 mtry <- as.integer(length(iVars)/1.25)
 
 ```
@@ -4764,8 +4764,8 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 1001
-mtry <- as.integer(length(iVars)/1.25)
+ntree <- 251
+mtry <- as.integer(length(iVars)/1.5)
 
 ```
 
@@ -4838,7 +4838,7 @@ Selected metric
 
 ```{r}
 
-allImpulsLdVar <- "UASImpulsLoudWZPowAvg"
+allImpulsLdVar <- "UASImpulsLoudWZAvg"
 
 ```
 
@@ -4978,7 +4978,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 4001
+ntree <- 5501
 mtry <- as.integer(length(iVars)/1.6)
 
 ```
@@ -5075,7 +5075,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 1501
+ntree <- 4001
 mtry <- as.integer(length(iVars)/1.6)
 
 ```
@@ -5128,7 +5128,7 @@ par(mai=c(0,3,0,0))
 # plot conditional importance
 resultsOutSQMs2.conimp <- arrange(resultsOutSQMs2$conditional_permimp, desc(row_number()))
 
-pBar <- ggplot(resultsOutSQMs2.conimp) + geom_col(aes(x=factor(rownames(resultsOutSQMs2.conimp), levels=rownames(resultsOutSQMs2.conimp)), y=CondPermImp), fill=mycolours[7], width=0.5) + labs(x="Variable", y="Conditional variable permutation importance (% highly annoyed)") + theme(text = element_text(family = "serif"), panel.grid=element_line(color = rgb(235, 235, 235, 100, maxColorValue = 255), linewidth = 0.25, linetype = 2)) + coord_flip(ylim=c(0, 250))
+pBar <- ggplot(resultsOutSQMs2.conimp) + geom_col(aes(x=factor(rownames(resultsOutSQMs2.conimp), levels=rownames(resultsOutSQMs2.conimp)), y=CondPermImp), fill=mycolours[7], width=0.5) + labs(x="Variable", y="Conditional variable permutation importance (% highly annoyed)") + theme(text = element_text(family = "serif"), panel.grid=element_line(color = rgb(235, 235, 235, 100, maxColorValue = 255), linewidth = 0.25, linetype = 2)) + coord_flip(ylim=c(0, 200))
 pBar
 
 if (saveplots){

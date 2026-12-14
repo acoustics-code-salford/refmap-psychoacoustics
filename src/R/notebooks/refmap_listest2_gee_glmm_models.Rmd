@@ -30,7 +30,7 @@ library(ggnewscale)
 library(patchwork)
 library(ggpmisc)
 library(gginnards)
-library(microbenchmark)
+# library(microbenchmark)
 library(future)
 library(future.apply)
 library(glmmTMB)
@@ -394,7 +394,8 @@ centre_vars = c("UASLAF50ExMaxLR", "UASLAEMaxLR", "UASImpulsLoudWZAvg",
                 "EPNLLAF50diff", "LAELAF50diff", "LAeqLAF10diff",
                 "LAeqdiff", "dPsychAnnoyDi", "dPsychAnnoyWidmann", 
                  "Age", "NoiseSensitivity", "Detect0p1dBMaxEx50MaxLR",
-                "Detect0p5dBMaxEx50MaxLR", "UASTonalAwSHMInt05Ex")
+                "Detect0p5dBMaxEx50MaxLR", "Detect0p1dBIntEx50MaxLR",
+                "UASTonalAwSHMInt05Ex")
 
 standardise_vars = c("TrialNumber", setdiff(centre_vars, c("Age", "NoiseSensitivity")))
 
@@ -428,13 +429,18 @@ stimDataNoAmbPlot <- to_model_cols(stimDataNoAmb, subjDataNoAmbScaling)
 
 log10evts_centre <- mean(log10(subjDataNoAmb$UASEvents))
 print(log10evts_centre, digits=20)
-# [1] 0.16481024864599216895
-# we use 0.16481 to centre
+# [1] 0.11971557698209901732
+# we use 0.119715577 to centre
 
 expDetect0p5dBIntEx50MaxLRScl <- mean(exp(0.02*subjDataNoAmb$Detect0p5dBIntEx50MaxLRScl))
 print(expDetect0p5dBIntEx50MaxLRScl, digits=20)
-# [1] 1.0304874359775315629
-# we use 1.030487436 to centre
+# [1] 1.0237821557357023039
+# we use 1.023782156 to centre
+
+expDetect0p1dBIntEx50MaxLRScl <- mean(exp(0.02*subjDataNoAmb$Detect0p1dBIntEx50MaxLRScl))
+print(expDetect0p1dBIntEx50MaxLRScl, digits=20)
+# [1] 1.0241759814947328788
+# we use 1.0241759815 to centre
 
 expLAELAF50diffScl <- mean(exp(0.0225*subjDataNoAmb$LAELAF50diffScl))
 print(expLAELAF50diffScl, digits=20)
@@ -787,11 +793,11 @@ transform_dAnnoy <- \(x) betaTransform(x, -10, 10, direction = 'reverse', squeez
 
 # LAE-based model
 m1formula <- dAnnoyanceOrdBetaScl ~ 1 + TrialNumberStd + UASLAEMaxLRScl*AmbientVariant +
-  UASLAEMaxLRScl*AmbientEnvCore + I(log10(UASEvents) - 0.16481)
+  UASLAEMaxLRScl*AmbientEnvCore + I(log10(UASEvents) - 0.119715577)
 
 # Factor-based model
-m1bformula <- dAnnoyanceOrdBetaScl ~ 1 + TrialNumberStd + AmbientEnvCore*I(log10(UASEvents) - 0.16481) +
-  AmbientEnvCore*UASOperation + AmbientEnvCore*UASType + UASType*I(log10(UASEvents) - 0.16481) +
+m1bformula <- dAnnoyanceOrdBetaScl ~ 1 + TrialNumberStd + AmbientEnvCore*I(log10(UASEvents) - 0.119715577) +
+  AmbientEnvCore*UASOperation + AmbientEnvCore*UASType + UASType*I(log10(UASEvents) - 0.119715577) +
   AmbientVariant + UASProximity + UASStart
 
 # include personal factors
@@ -1095,7 +1101,7 @@ ggplot(coefficient_paths, aes(x = lambda, y = estimate, color = term)) +
 
 ```{r}
 
-m2formula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd + UASLAEMaxLRScl*I(log10(UASEvents) - 0.16481)
+m2formula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd + UASLAEMaxLRScl*I(log10(UASEvents) - 0.119715577)
 
 m2Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID',
                             TrialNumber='TrialNumber', all.vars(m2formula)), drop=FALSE] |>
@@ -1130,8 +1136,6 @@ geeParams(m2, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALS
 #### analyse performance
 
 ```{r}
-
-
 
 m2_cv <- cv_glmgee(m2, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
                                 data=na.omit(m2Data), agg_cols="StimID",
@@ -1260,7 +1264,7 @@ m2_deploy <- deploy_mean_model(m2,
 
 ```{r}
 
-m3formula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd + UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.16481) +
+m3formula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd + UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.119715577) +
   UASTonalECMA05ExStd + UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd + UASFluctECMA10ExStd +
   UASRoughECMA10ExStd
 # no interaction of T*S because it doesn't improve the model in CV
@@ -1276,7 +1280,7 @@ m3bData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber'
                                 all.vars(m3bformula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
-m3aformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd + UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.16481) +
+m3aformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd + UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.119715577) +
   UASTonLdECMAPowAvgStd + UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd + UASFluctECMA10ExStd +
   UASRoughECMA10ExStd
 # no interaction of T*S because it doesn't improve the model in CV
@@ -1567,25 +1571,25 @@ if (saveplots){
 
 m3eformula <- update(m3cformula, . ~ . - UASTonLdECMAPowAvgStd -
                        UASSharpvBISO105ExStd -
-                       UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.16481))
+                       UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.119715577))
 m3eformula
 
 m3fformula <- update(m3cformula, . ~ . - UASTonLdECMAPowAvgStd -
                        UASSharpvBISO105ExStd - UASFluctECMA10ExStd -
-                       UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.16481))
+                       UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.119715577))
 m3fformula
 
 m3gformula <- update(m3cformula, . ~ . - UASTonLdECMAPowAvgStd -
                        UASSharpvBISO105ExStd - UASFluctECMA10ExStd -
-                       UASLAF50ExMaxLRScl - UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.16481))
+                       UASLAF50ExMaxLRScl - UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.119715577))
 m3gformula
 
 m3hformula <- update(m3cformula, . ~ . - UASSharpvBISO105ExStd -
-                       UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.16481))
+                       UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.119715577))
 m3hformula
 
 m3iformula <- update(m3cformula, . ~ . -
-                       UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.16481))
+                       UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.119715577))
 m3iformula
 
 
@@ -1840,7 +1844,7 @@ if (savedata) {
 
 ```{r}
 
-m4formula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd + UASLAEMaxLRScl*I(log10(UASEvents) - 0.16481) +
+m4formula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd + UASLAEMaxLRScl*I(log10(UASEvents) - 0.119715577) +
                                         UASLAEMaxLRScl*AmbientEnvCore
 
 m4Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
@@ -2006,7 +2010,7 @@ m4_deploy <- deploy_mean_model(m4,
 ```{r}
 
 m5formula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.16481) +
+  UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.119715577) +
   UASLAF50ExMaxLRScl*AmbientEnvCore + UASTonLdECMAPowAvgStd +
   UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd + UASFluctECMA10ExStd +
   UASRoughECMA10ExStd
@@ -2016,7 +2020,7 @@ m5Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m5bformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.16481) +
+  UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.119715577) +
   UASLAF50ExMaxLRScl*AmbientEnvCore + UASTonalECMA05ExStd +
   UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd + UASFluctECMA10ExStd +
   UASRoughECMA10ExStd
@@ -2040,7 +2044,7 @@ m5dData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber'
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m5eformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.16481) +
+  UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.119715577) +
   UASLAF50ExMaxLRScl*AmbientEnvCore + UASTonalAwSHMInt05ExStd +
   UASRoughECMA10ExStd
 
@@ -2049,7 +2053,7 @@ m5eData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber'
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m5fformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.16481) +
+  UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.119715577) +
   UASLAF50ExMaxLRScl*AmbientEnvCore + UASTonalAwSHMInt05ExStd +
   UASRoughECMA10ExStd + UASImpulsSHMAvgStd
 
@@ -2408,12 +2412,12 @@ m5lformula <- update(m5formula, . ~ . - UASFluctECMA10ExStd -
                        UASTonLdECMAPowAvgStd - UASSharpvBISO105ExStd)
 m5lformula
 
-m5mformula <- update(m5formula, . ~ . - UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.16481))
+m5mformula <- update(m5formula, . ~ . - UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.119715577))
 m5mformula
 
 m5nformula <- update(m5formula, . ~ . - UASFluctECMA10ExStd -
                        UASTonLdECMAPowAvgStd -
-                       UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.16481))
+                       UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.119715577))
 m5nformula
 
 
@@ -2688,10 +2692,10 @@ if (savedata) {
 ```{r}
 
 m6formula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-                            I(exp(0.0225*LAELAF50diffScl) - 1.03895612)*I(log10(UASEvents) - 0.16481)
+                            I(exp(0.0225*LAELAF50diffScl) - 1.03895612)*I(log10(UASEvents) - 0.119715577)
 
 m6bformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-                            I(exp(0.0225*LAELAF50diffScl)) + I(log10(UASEvents) - 0.16481)
+                            I(exp(0.0225*LAELAF50diffScl)) + I(log10(UASEvents) - 0.119715577)
 
 m6Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                 all.vars(m6formula)), drop=FALSE] |>
@@ -2872,7 +2876,7 @@ m6_deploy <- deploy_mean_model(m6,
 ```{r}
 
 m7formula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-              I(exp(0.03*EPNLLAF50diffScl)) + I(log10(UASEvents) - 0.16481) +
+              I(exp(0.03*EPNLLAF50diffScl)) + I(log10(UASEvents) - 0.119715577) +
               UASTonLdECMAPowAvgStd +
   UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd + UASFluctECMA10ExStd +
   UASRoughECMA10ExStd
@@ -2884,7 +2888,7 @@ m7Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m7bformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-              I(exp(0.03*EPNLLAF50diffScl)) + I(log10(UASEvents) - 0.16481) +
+              I(exp(0.03*EPNLLAF50diffScl)) + I(log10(UASEvents) - 0.119715577) +
               UASTonalECMA05ExStd +
   UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd + UASFluctECMA10ExStd +
   UASRoughECMA10ExStd
@@ -2895,7 +2899,7 @@ m7bData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber'
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m7cformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-              I(exp(0.03*EPNLLAF50diffScl)) + I(log10(UASEvents) - 0.16481) +
+              I(exp(0.03*EPNLLAF50diffScl)) + I(log10(UASEvents) - 0.119715577) +
               UASTonLdECMAPowAvgStd +
   UASSharpvBISO105ExStd + UASImpulsSHMAvgStd + UASFluctECMA10ExStd +
   UASRoughECMA10ExStd
@@ -2907,7 +2911,7 @@ m7cData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber'
 
 
 m7dformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-              I(exp(0.03*EPNLLAF50diffScl)) + I(log10(UASEvents) - 0.16481) +
+              I(exp(0.03*EPNLLAF50diffScl)) + I(log10(UASEvents) - 0.119715577) +
               UASTonalECMA05ExStd +
   UASSharpvBISO105ExStd + UASImpulsSHMAvgStd + UASFluctECMA10ExStd +
   UASRoughECMA10ExStd
@@ -2918,7 +2922,7 @@ m7dData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber'
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m7eformula <- update(m7cformula, . ~ . - I(exp(0.03*EPNLLAF50diffScl)) +
-                       I(exp(0.03*EPNLLAF50diffScl) - 1.0727278)*I(log10(UASEvents) - 0.16481))
+                       I(exp(0.03*EPNLLAF50diffScl) - 1.0727278)*I(log10(UASEvents) - 0.119715577))
 m7eformula
 
    
@@ -3556,7 +3560,7 @@ m7gformula
 m7hformula <- update(m7eformula, . ~ . - UASFluctECMA10ExStd -
                        UASTonLdECMAPowAvgStd - UASSharpvBISO105ExStd -
                        UASImpulsSHMAvgStd -
-                       I(exp(0.03*EPNLLAF50diffScl) - 1.0727278):I(log10(UASEvents) - 0.16481))
+                       I(exp(0.03*EPNLLAF50diffScl) - 1.0727278):I(log10(UASEvents) - 0.119715577))
 m7hformula
 
 m7iformula <- update(m7eformula, . ~ . - UASTonLdECMAPowAvgStd - 
@@ -3955,13 +3959,20 @@ if (savedata) {
 ```{r}
 
 m8formula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436) + I(log10(UASEvents) - 0.16481)
+  I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815) + I(log10(UASEvents) - 0.119715577)
 
 m8bformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436)*I(log10(UASEvents) - 0.16481)
+  I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815)*I(log10(UASEvents) - 0.119715577)
 
 m8Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                             all.vars(m8formula)), drop=FALSE] |>
+  dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
+
+m8cformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
+  I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.023782156) + I(log10(UASEvents) - 0.119715577)
+
+m8cData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
+                            all.vars(m8cformula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 ```
@@ -3978,6 +3989,8 @@ geeCorStr(m8formula, data=m8Data, family=quasibinomial(link='logit'),
 geeCorStr(m8bformula, data=m8Data, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
+geeCorStr(m8cformula, data=m8cData, family=quasibinomial(link='logit'),
+           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
 ```
 
@@ -3995,8 +4008,14 @@ m8b <- glmtoolbox::glmgee(m8bformula, data=m8Data,
                          id=ID, waves=TrialNumber,
                          corstr='exchangeable')
 
+m8c <- glmtoolbox::glmgee(m8cformula, data=m8cData,
+                         family=quasibinomial(link='logit'),
+                         id=ID, waves=TrialNumber,
+                         corstr='exchangeable')
+
 geeParams(m8, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
 geeParams(m8b, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+geeParams(m8c, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
 
 ```
 
@@ -4018,11 +4037,19 @@ m8b_cv <- cv_glmgee(m8b, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=
                   workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
-geeModelPerformance(m1b, m2, m3i, m4, m5k, m6, m7g, m8, m8b, transform=transform_dAnnoy)
+m8c_cv <- cv_glmgee(m8c, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                  data=na.omit(m8cData), agg_cols="StimID",
+                  return_predictions=TRUE,
+                  backtransform_fn=transform_dAnnoy,
+                  workers=n_cores) |>
+          cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
+
+geeModelPerformance(m1b, m2, m3i, m4, m5k, m6, m7g, m8, m8b, m8c,
+                    transform=transform_dAnnoy)
 
 compare_cv_results(list(m1b=m1b_cv, m2=m2_cv, m3i=m3i_cv,
                         m4=m4_cv, m5k=m5k_cv, m6=m6_cv, m7g=m7g_cv,
-                        m8=m8_cv, m8b=m8b_cv))
+                        m8=m8_cv, m8b=m8b_cv, m8c=m8c_cv))
 
 ```
 
@@ -4126,7 +4153,7 @@ if (saveplots){
 ```{r}
 
 m8b_deploy <- deploy_mean_model(m8b,
-                               centred_vars=list(Detect0p5dBIntEx50MaxLRScl="Detect0p5dBIntEx50MaxLR"),
+                               centred_vars=list(Detect0p1dBIntEx50MaxLRScl="Detect0p1dBIntEx50MaxLR"),
                                scaling_data=subjDataNoAmb,
                                TrialNumberStd=0, coef_simplify=T, verbose=TRUE)
 
@@ -4139,7 +4166,7 @@ m8b_deploy <- deploy_mean_model(m8b,
 ```{r}
 
 m9formula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436)*I(log10(UASEvents) - 0.16481) +
+  I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815)*I(log10(UASEvents) - 0.119715577) +
   UASTonLdECMAPowAvgStd +
   UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd + UASFluctECMA10ExStd +
   UASRoughECMA10ExStd
@@ -4149,7 +4176,7 @@ m9Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m9bformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436)*I(log10(UASEvents) - 0.16481) +
+  I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815)*I(log10(UASEvents) - 0.119715577) +
   UASTonalECMA05ExStd +
   UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd + UASFluctECMA10ExStd +
   UASRoughECMA10ExStd
@@ -4159,7 +4186,7 @@ m9bData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber'
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m9cformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436)*I(log10(UASEvents) - 0.16481) +
+  I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815)*I(log10(UASEvents) - 0.119715577) +
   UASTonLdECMAPowAvgStd +
   UASSharpvBISO105ExStd + UASImpulsSHMAvgStd + UASFluctECMA10ExStd +
   UASRoughECMA10ExStd
@@ -4170,7 +4197,7 @@ m9cData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber'
 
 
 m9dformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436)*I(log10(UASEvents) - 0.16481) +
+  I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815)*I(log10(UASEvents) - 0.119715577) +
   UASTonalECMA05ExStd +
   UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd + UASFluctECMA10ExStd +
   UASRoughECMA10ExStd
@@ -4193,7 +4220,6 @@ geeCorStr(m9formula, data=m9Data, family=quasibinomial(link='logit'),
 
 geeCorStr(m9bformula, data=m9bData, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
-
 
 geeCorStr(m9cformula, data=m9cData, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
@@ -4462,7 +4488,7 @@ m9hformula
 
 
 m9iformula <- update(m9cformula, . ~ . - UASFluctECMA10ExStd -
-                       I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436):I(log10(UASEvents) - 0.16481))
+                       I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815):I(log10(UASEvents) - 0.119715577))
 m9iformula
 
 m9jformula <- update(m9cformula, . ~ . - UASFluctECMA10ExStd - UASTonLdECMAPowAvgStd -
@@ -4683,23 +4709,23 @@ vc <- vcov(pred_mod, type="bias-corrected")
 
 n_sweep  <- 25
 
-x_main    <- "Detect0p5dBIntEx50MaxLRScl"
+x_main    <- "Detect0p1dBIntEx50MaxLRScl"
 
 x_sweep <- seq(min(stimDataNoAmbPlot[[x_main]]),
                max(stimDataNoAmbPlot[[x_main]]),
                length.out=25)
 
 m9hpred <- marginaleffects::avg_predictions(pred_mod, fitDat,
-                                              variables = list(Detect0p5dBIntEx50MaxLRScl=x_sweep),
-                                                  by=c("Detect0p5dBIntEx50MaxLRScl"),
+                                              variables = list(Detect0p1dBIntEx50MaxLRScl=x_sweep),
+                                                  by=c("Detect0p1dBIntEx50MaxLRScl"),
                                                   vcov=vc,
                                                   transform=transform_dAnnoy) |>
   add_original_units(subjDataNoAmbScaling)
 
 
 m9hpredEvt <- marginaleffects::avg_predictions(pred_mod, fitDat,
-                                              variables = list(Detect0p5dBIntEx50MaxLRScl=x_sweep),
-                                                  by=c("Detect0p5dBIntEx50MaxLRScl", "UASEvents"),
+                                              variables = list(Detect0p1dBIntEx50MaxLRScl=x_sweep),
+                                                  by=c("Detect0p1dBIntEx50MaxLRScl", "UASEvents"),
                                                   vcov=vc,
                                                   transform=transform_dAnnoy) |>
   add_original_units(subjDataNoAmbScaling)
@@ -4804,7 +4830,7 @@ p1 <- ggplot(data=m9hpred) +
                     axis.text=element_text(family = "serif", size=14)) +
               
               geom_point(data=stimDataNoAmb,
-                         aes(x=Detect0p5dBIntEx50MaxLR, y=dAnnoyanceMean,
+                         aes(x=Detect0p1dBIntEx50MaxLR, y=dAnnoyanceMean,
                              colour=AmbientEnvCore, shape=AmbientEnvCore),
                          alpha=0.55, size=2) +
               
@@ -4812,16 +4838,16 @@ p1 <- ggplot(data=m9hpred) +
                                   guide=guide_legend(title="Ambient env.", reverse=TRUE)) +
               scale_shape_manual(values=c(6, 2, 0, 3), guide=guide_legend(title="Ambient env.", reverse=TRUE)) +
   
-              geom_ribbon(aes(x=Detect0p5dBIntEx50MaxLR, ymin=conf.low, ymax=conf.high),
+              geom_ribbon(aes(x=Detect0p1dBIntEx50MaxLR, ymin=conf.low, ymax=conf.high),
                           fill='black', alpha=0.15) +
               
-              geom_line(aes(x=Detect0p5dBIntEx50MaxLR, y=estimate), colour='black', linewidth=1) +
+              geom_line(aes(x=Detect0p1dBIntEx50MaxLR, y=estimate), colour='black', linewidth=1) +
 
               scale_x_continuous(breaks = scales::breaks_width(7)) +
               
               scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
               
-              labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s],",",~dB~re.~1)), y="Mean change in annoyance")
+              labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.1*s],",",~dB~re.~1)), y="Mean change in annoyance")
 
 
 p2 <- ggplot(data=m9hpredEvt) +
@@ -4830,14 +4856,14 @@ p2 <- ggplot(data=m9hpredEvt) +
                     axis.text=element_text(family = "serif", size=14)) +
               
               geom_point(data=stimDataNoAmb,
-                         aes(x=Detect0p5dBIntEx50MaxLR, y=dAnnoyanceMean,
+                         aes(x=Detect0p1dBIntEx50MaxLR, y=dAnnoyanceMean,
                              colour=factor(UASEvents), shape=factor(UASEvents)),
                          alpha=0.55, size=2) +
               
-              geom_ribbon(aes(x=Detect0p5dBIntEx50MaxLR, ymin=conf.low, ymax=conf.high, fill=factor(UASEvents)),
+              geom_ribbon(aes(x=Detect0p1dBIntEx50MaxLR, ymin=conf.low, ymax=conf.high, fill=factor(UASEvents)),
                           alpha=0.15) +
               
-              geom_line(aes(x=Detect0p5dBIntEx50MaxLR, y=estimate, colour=factor(UASEvents)), linewidth=1) +
+              geom_line(aes(x=Detect0p1dBIntEx50MaxLR, y=estimate, colour=factor(UASEvents)), linewidth=1) +
               
               scale_color_viridis(option='viridis', direction=1, discrete=TRUE, begin = 0.2, end = 0.8,
                                   guide=guide_legend(title="UAS events", reverse=TRUE)) +
@@ -4849,7 +4875,7 @@ p2 <- ggplot(data=m9hpredEvt) +
               
               scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
               
-              labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s],",",~dB~re.~1)), y="Mean change in annoyance")
+              labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.1*s],",",~dB~re.~1)), y="Mean change in annoyance")
 
 sqm_title <- expression(paste(italic(R)[10]*","~asper[SHM]))
 p3 <- ggplot(data=m9hpredR) +
@@ -4879,7 +4905,7 @@ p3 <- ggplot(data=m9hpredR) +
     
     scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
     
-    labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s],",",~dB~re.~1)), y="Mean change in annoyance")
+    labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.1*s],",",~dB~re.~1)), y="Mean change in annoyance")
 
 
 sqm_title <- expression(paste(italic(T[N])^"*"*","~sone[SHM]))
@@ -4910,7 +4936,7 @@ p4 <- ggplot(data=m9hpredT) +
     
     scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
     
-    labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s],",",~dB~re.~1)), y="Mean change in annoyance")
+    labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.1*s],",",~dB~re.~1)), y="Mean change in annoyance")
 
 sqm_title <- expression(paste(italic(S)[5]*","~acum["vB-Z"~"|"~Z]))
 p5 <- ggplot(data=m9hpredS) +
@@ -4940,7 +4966,7 @@ p5 <- ggplot(data=m9hpredS) +
     
     scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
     
-    labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s],",",~dB~re.~1)), y="Mean change in annoyance")
+    labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.1*s],",",~dB~re.~1)), y="Mean change in annoyance")
 
 sqm_title <- expression(paste(bar(italic(I))*","~iu[SHM]))
 p6 <- ggplot(data=m9hpredI) +
@@ -4970,7 +4996,7 @@ p6 <- ggplot(data=m9hpredI) +
     
     scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
     
-    labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s],",",~dB~re.~1)), y="Mean change in annoyance")
+    labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.1*s],",",~dB~re.~1)), y="Mean change in annoyance")
 
 p1p2 <- (p1 / p2) + plot_layout(guides = 'collect', axes='collect')
 
@@ -4998,7 +5024,7 @@ if (saveplots){
 ```{r}
 
 m9h_deploy <- deploy_mean_model(m9h,
-                               centred_vars=list(Detect0p5dBIntEx50MaxLRScl="Detect0p5dBIntEx50MaxLR"),
+                               centred_vars=list(Detect0p1dBIntEx50MaxLRScl="Detect0p1dBIntEx50MaxLR"),
                                stdised_vars=list(UASRoughECMA10ExStd="UASRoughECMA10Ex",
                                                   UASTonLdECMAPowAvgStd="UASTonLdECMAPowAvg",
                                                   UASSharpvBISO105ExStd="UASSharpvBISO105Ex",
@@ -5037,9 +5063,9 @@ if (savedata) {
 ```{r}
 
 m10formula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436)*I(log10(UASEvents) - 0.16481) +
-  PartSharpvBSHMPowAvgStd*I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436) +
-  PartTonLdSHMPowAvgStd*I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436) +
+  I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815)*I(log10(UASEvents) - 0.119715577) +
+  PartSharpvBSHMPowAvgStd*I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815) +
+  PartTonLdSHMPowAvgStd*I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815) +
   dImpulsLoudWZAvgStd + dFluctOV10ExStd + dRoughECMA05ExStd
 
 m10Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
@@ -5047,9 +5073,9 @@ m10Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber'
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m10bformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436)*I(log10(UASEvents) - 0.16481) +
-  PartSharpvBSHMPowAvgStd*I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436) +
-  dTonalECMAAvgStd*I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436) +
+  I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815)*I(log10(UASEvents) - 0.119715577) +
+  PartSharpvBSHMPowAvgStd*I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815) +
+  dTonalECMAAvgStd*I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815) +
   dImpulsLoudWZAvgStd + dFluctOV10ExStd + dRoughECMA05ExStd
 
 m10bData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
@@ -5057,9 +5083,9 @@ m10bData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m10cformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436)*I(log10(UASEvents) - 0.16481) +
-  PartSharpvBSHMPowAvgStd*I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436) +
-  PartTonLdSHMPowAvgStd*I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436) +
+  I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815)*I(log10(UASEvents) - 0.119715577) +
+  PartSharpvBSHMPowAvgStd*I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815) +
+  PartTonLdSHMPowAvgStd*I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815) +
   dImpulsSHM05ExStd + dFluctOV10ExStd + dRoughECMA05ExStd
 
 m10cData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
@@ -5067,16 +5093,14 @@ m10cData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m10dformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436)*I(log10(UASEvents) - 0.16481) +
-  PartSharpvBSHMPowAvgStd*I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436) +
-  dTonalECMAAvgStd*I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436) +
+  I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815)*I(log10(UASEvents) - 0.119715577) +
+  PartSharpvBSHMPowAvgStd*I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815) +
+  dTonalECMAAvgStd*I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815) +
   dImpulsSHM05ExStd + dFluctOV10ExStd + dRoughECMA05ExStd
 
 m10dData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                  all.vars(m10dformula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
-
-
 
 ```
 
@@ -5176,36 +5200,36 @@ compare_cv_results(list(m1b=m1b_cv, m2=m2_cv, m3i=m3i_cv, m4=m4_cv, m5k=m5k_cv,
 
 ```{r, fig.width=12, fig.height=4}
 
-m10d.resP <- residuals(m10d, type="pearson", plot.it=FALSE,
+m10.resP <- residuals(m10, type="pearson", plot.it=FALSE,
                       pch=1, col=mycolours[3], identify=10)
 
-gee_residplot(m10d, residual_vals=m10d.resP,
+gee_residplot(m10, residual_vals=m10.resP,
               colour=mycolours[3], alpha=0.3) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4, text=element_text (family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Fitted values", y="Standardised Pearson residuals")
 
-m10d.resM <- residuals(m10d, type="mahalanobis", plot.it=FALSE)
+m10.resM <- residuals(m10, type="mahalanobis", plot.it=FALSE)
 
 # plot Mahalanobis residuals with ggplot2 on a stem plot replacing the index by the corresponding participant ID
-geeCluster_stemplot(m10d,
-                    clusterVar=m10d.resM,
+geeCluster_stemplot(m10,
+                    clusterVar=m10.resM,
                     colour=mycolours[2], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Mahalanobis distance")
 
-m10d.Cook <- cooks.distance(m10d, plot.it=FALSE)
+m10.Cook <- cooks.distance(m10, plot.it=FALSE)
 
-geeCluster_stemplot(m10d, clusterVar=m10d.Cook,
+geeCluster_stemplot(m10, clusterVar=m10.Cook,
                     colour=mycolours[4], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Cook's distance")
 
-glmgee_vif(m10d)
+glmgee_vif(m10)
 
 ```
 
@@ -5213,21 +5237,21 @@ glmgee_vif(m10d)
 
 ```{r}
 
-m10dpredMeans <- marginaleffects::avg_predictions(m10d, newdata=na.omit(m10dData),
+m10predMeans <- marginaleffects::avg_predictions(m10, newdata=na.omit(m10Data),
                                                   by=c("StimID"),
-                                                  vcov=vcov(m10d, type='bias-corrected'),
+                                                  vcov=vcov(m10, type='bias-corrected'),
                                                  type='response',
                                                 transform=transform_dAnnoy) |>
   dplyr::arrange(StimID)
 
-R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMean - m10dpredMeans$estimate)^2)/sum((stimDataNoAmb$dAnnoyanceMean - mean(stimDataNoAmb$dAnnoyanceMean))^2)
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMean - m10predMeans$estimate)^2)/sum((stimDataNoAmb$dAnnoyanceMean - mean(stimDataNoAmb$dAnnoyanceMean))^2)
 
-eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m10dpredMeans,
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m10predMeans,
                      measured_target='dAnnoyanceMean', measured_ci_low='dAnnoyanceMeanCI_Low',
                      measured_ci_high='dAnnoyanceMeanCI_High', fitted='estimate')
 
 # using ggplot, plot the predicted fit against the responses in predictMeans
-ggplot(data=cbind(m10dpredMeans,
+ggplot(data=cbind(m10predMeans,
                   response=stimDataNoAmb$dAnnoyanceMean,
                   responseCI_Low=stimDataNoAmb$dAnnoyanceMeanCI_Low,
                   responseCI_High=stimDataNoAmb$dAnnoyanceMeanCI_High)) +
@@ -5262,12 +5286,12 @@ ggplot(data=cbind(m10dpredMeans,
 
 ```{r}
 
-modelStep <- glmtoolbox::stepCriterion(model=m10d,
+modelStep <- glmtoolbox::stepCriterion(model=m10,
                                        criterion='agpc', test='score',
                                        direction='backward',
                                        varest='bias-corrected')
 
-m10dformula
+m10formula
 modelStep$final
 
 ```
@@ -5276,13 +5300,13 @@ modelStep$final
 
 ```{r}
 
-mf <- model.frame(m10dformula, data = m10dData)      # na.omit happens here
+mf <- model.frame(m10formula, data = m10Data)      # na.omit happens here
 kept_rows <- as.integer(rownames(mf))               # original row indices actually retained
 
 y_matrix <- model.response(mf)
-X_matrix <- model.matrix(m10dformula, data=m10dData)[,-1]
+X_matrix <- model.matrix(m10formula, data=m10Data)[,-1]
 
-StimID_kept <- m10dData$StimID[kept_rows]
+StimID_kept <- m10Data$StimID[kept_rows]
 
 set.seed(888888)
 stim_folds <- setNames(
@@ -5358,32 +5382,32 @@ if (saveplots){
 
 ```{r}
 
-m10fformula <- update(m10dformula, . ~ . - dFluctOV10ExStd -
-                        dTonalECMAAvgStd:I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436) -
-                        dTonalECMAAvgStd)
+m10fformula <- update(m10formula, . ~ . - dFluctOV10ExStd -
+                        PartTonLdSHMPowAvgStd:I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815) -
+                        PartTonLdSHMPowAvgStd)
 m10fformula
 
-m10gformula <- update(m10dformula, . ~ . - dFluctOV10ExStd)
+m10gformula <- update(m10formula, . ~ . - dFluctOV10ExStd)
 m10gformula
 
-m10hformula <- update(m10dformula, . ~ . - dFluctOV10ExStd -
-                        I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436):I(log10(UASEvents) - 0.16481))
+m10hformula <- update(m10formula, . ~ . - dFluctOV10ExStd -
+                        I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815):I(log10(UASEvents) - 0.119715577))
 m10hformula
 
-m10iformula <- update(m10dformula, . ~ . - dFluctOV10ExStd -
-                        dImpulsSHM05ExStd)
+m10iformula <- update(m10formula, . ~ . - dFluctOV10ExStd -
+                        dImpulsLoudWZAvgStd)
 m10iformula
 
-m10jformula <- update(m10dformula, . ~ . - dFluctOV10ExStd -
-                        dImpulsSHM05ExStd -
-                        PartSharpvBSHMPowAvgStd:I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436))
+m10jformula <- update(m10formula, . ~ . - dFluctOV10ExStd -
+                        dImpulsLoudWZAvgStd -
+                        PartSharpvBSHMPowAvgStd:I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815))
 m10jformula
 
-m10kformula <- update(m10dformula, . ~ . - dImpulsSHM05ExStd)
+m10kformula <- update(m10formula, . ~ . - dImpulsLoudWZAvgStd)
 m10kformula
 
-m10lformula <- update(m10dformula, . ~ . - dImpulsSHM05ExStd -
-                        PartSharpvBSHMPowAvgStd:I(exp(0.02*Detect0p5dBIntEx50MaxLRScl) - 1.030487436))
+m10lformula <- update(m10formula, . ~ . - dImpulsLoudWZAvgStd -
+                        PartSharpvBSHMPowAvgStd:I(exp(0.02*Detect0p1dBIntEx50MaxLRScl) - 1.0241759815))
 m10lformula
 
 
@@ -5395,25 +5419,25 @@ m10lformula
 
 ```{r}
 
-geeCorStr(m10fformula, data=m10dData, family=quasibinomial(link='logit'),
+geeCorStr(m10fformula, data=m10Data, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
-geeCorStr(m10gformula, data=m10dData, family=quasibinomial(link='logit'),
+geeCorStr(m10gformula, data=m10Data, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
-geeCorStr(m10hformula, data=m10dData, family=quasibinomial(link='logit'),
+geeCorStr(m10hformula, data=m10Data, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
-geeCorStr(m10iformula, data=m10dData, family=quasibinomial(link='logit'),
+geeCorStr(m10iformula, data=m10Data, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
-geeCorStr(m10jformula, data=m10dData, family=quasibinomial(link='logit'),
+geeCorStr(m10jformula, data=m10Data, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
-geeCorStr(m10kformula, data=m10dData, family=quasibinomial(link='logit'),
+geeCorStr(m10kformula, data=m10Data, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
-geeCorStr(m10lformula, data=m10dData, family=quasibinomial(link='logit'),
+geeCorStr(m10lformula, data=m10Data, family=quasibinomial(link='logit'),
            id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
 
@@ -5423,37 +5447,37 @@ geeCorStr(m10lformula, data=m10dData, family=quasibinomial(link='logit'),
 
 ```{r}
 
-m10f <- glmtoolbox::glmgee(m10fformula, data=m10dData,
+m10f <- glmtoolbox::glmgee(m10fformula, data=m10Data,
                           family=quasibinomial(link='logit'),
                           id=ID, waves=TrialNumber,
                           corstr='exchangeable')
 
-m10g <- glmtoolbox::glmgee(m10gformula, data=m10dData,
+m10g <- glmtoolbox::glmgee(m10gformula, data=m10Data,
                           family=quasibinomial(link='logit'),
                           id=ID, waves=TrialNumber,
                           corstr='exchangeable')
 
-m10h <- glmtoolbox::glmgee(m10hformula, data=m10dData,
+m10h <- glmtoolbox::glmgee(m10hformula, data=m10Data,
                           family=quasibinomial(link='logit'),
                           id=ID, waves=TrialNumber,
                           corstr='exchangeable')
 
-m10i <- glmtoolbox::glmgee(m10iformula, data=m10dData,
+m10i <- glmtoolbox::glmgee(m10iformula, data=m10Data,
                           family=quasibinomial(link='logit'),
                           id=ID, waves=TrialNumber,
                           corstr='exchangeable')
 
-m10j <- glmtoolbox::glmgee(m10jformula, data=m10dData,
+m10j <- glmtoolbox::glmgee(m10jformula, data=m10Data,
                           family=quasibinomial(link='logit'),
                           id=ID, waves=TrialNumber,
                           corstr='exchangeable')
 
-m10k <- glmtoolbox::glmgee(m10kformula, data=m10dData,
+m10k <- glmtoolbox::glmgee(m10kformula, data=m10Data,
                           family=quasibinomial(link='logit'),
                           id=ID, waves=TrialNumber,
                           corstr='exchangeable')
 
-m10l <- glmtoolbox::glmgee(m10lformula, data=m10dData,
+m10l <- glmtoolbox::glmgee(m10lformula, data=m10Data,
                           family=quasibinomial(link='logit'),
                           id=ID, waves=TrialNumber,
                           corstr='exchangeable')
@@ -5465,6 +5489,7 @@ geeParams(m10i, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FA
 geeParams(m10j, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
 geeParams(m10k, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
 geeParams(m10l, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
+
 ```
 
 ##### analyse performance
@@ -5472,49 +5497,49 @@ geeParams(m10l, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FA
 ```{r}
 
 m10f_cv <- cv_glmgee(m10f, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
-                    data=na.omit(m10dData), agg_cols="StimID",
+                    data=na.omit(m10Data), agg_cols="StimID",
                     return_predictions=TRUE,
                     backtransform_fn=transform_dAnnoy,
                     workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
 m10g_cv <- cv_glmgee(m10g, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
-                    data=na.omit(m10dData), agg_cols="StimID",
+                    data=na.omit(m10Data), agg_cols="StimID",
                     return_predictions=TRUE,
                     backtransform_fn=transform_dAnnoy,
                     workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
 m10h_cv <- cv_glmgee(m10h, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
-                    data=na.omit(m10dData), agg_cols="StimID",
+                    data=na.omit(m10Data), agg_cols="StimID",
                     return_predictions=TRUE,
                     backtransform_fn=transform_dAnnoy,
                     workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
 m10i_cv <- cv_glmgee(m10i, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
-                    data=na.omit(m10dData), agg_cols="StimID",
+                    data=na.omit(m10Data), agg_cols="StimID",
                     return_predictions=TRUE,
                     backtransform_fn=transform_dAnnoy,
                     workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
 m10j_cv <- cv_glmgee(m10j, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
-                    data=na.omit(m10dData), agg_cols="StimID",
+                    data=na.omit(m10Data), agg_cols="StimID",
                     return_predictions=TRUE,
                     backtransform_fn=transform_dAnnoy,
                     workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
 m10k_cv <- cv_glmgee(m10k, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
-                    data=na.omit(m10dData), agg_cols="StimID",
+                    data=na.omit(m10Data), agg_cols="StimID",
                     return_predictions=TRUE,
                     backtransform_fn=transform_dAnnoy,
                     workers=n_cores) |>
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
 m10l_cv <- cv_glmgee(m10l, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
-                    data=na.omit(m10dData), agg_cols="StimID",
+                    data=na.omit(m10Data), agg_cols="StimID",
                     return_predictions=TRUE,
                     backtransform_fn=transform_dAnnoy,
                     workers=n_cores) |>
@@ -5531,36 +5556,36 @@ compare_cv_results(list(m10d=m10d_cv, m10f=m10f_cv, m10g=m10g_cv, m10h=m10h_cv,
 
 ```{r, fig.width=12, fig.height=4}
 
-m10i.resP <- residuals(m10i, type="pearson", plot.it=FALSE,
+m10f.resP <- residuals(m10f, type="pearson", plot.it=FALSE,
                       pch=1, col=mycolours[3], identify=10)
 
-gee_residplot(m10i, residual_vals=m10i.resP,
+gee_residplot(m10f, residual_vals=m10f.resP,
               colour=mycolours[3], alpha=0.3) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4, text=element_text (family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Fitted values", y="Standardised Pearson residuals")
 
-m10i.resM <- residuals(m10i, type="mahalanobis", plot.it=FALSE)
+m10f.resM <- residuals(m10f, type="mahalanobis", plot.it=FALSE)
 
 # plot Mahalanobis residuals with ggplot2 on a stem plot replacing the index by the corresponding participant ID
-geeCluster_stemplot(m10i,
-                    clusterVar=m10i.resM,
+geeCluster_stemplot(m10f,
+                    clusterVar=m10f.resM,
                     colour=mycolours[2], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Mahalanobis distance")
 
-m10i.Cook <- cooks.distance(m10i, plot.it=FALSE)
+m10f.Cook <- cooks.distance(m10f, plot.it=FALSE)
 
-geeCluster_stemplot(m10i, clusterVar=m10i.Cook,
+geeCluster_stemplot(m10f, clusterVar=m10f.Cook,
                     colour=mycolours[4], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Cook's distance")
 
-glmgee_vif(m10i)
+glmgee_vif(m10f)
 
 ```
 
@@ -5568,21 +5593,21 @@ glmgee_vif(m10i)
 
 ```{r}
 
-m10ipredMeans <- marginaleffects::avg_predictions(m10i, newdata=na.omit(m10dData),
+m10fpredMeans <- marginaleffects::avg_predictions(m10f, newdata=na.omit(m10Data),
                                                   by=c("StimID"),
-                                                  vcov=vcov(m10i, type='bias-corrected'),
+                                                  vcov=vcov(m10f, type='bias-corrected'),
                                                  type='response',
                                                 transform=transform_dAnnoy) |>
   dplyr::arrange(StimID)
 
-R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMean - m10ipredMeans$estimate)^2)/sum((stimDataNoAmb$dAnnoyanceMean - mean(stimDataNoAmb$dAnnoyanceMean))^2)
+R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMean - m10fpredMeans$estimate)^2)/sum((stimDataNoAmb$dAnnoyanceMean - mean(stimDataNoAmb$dAnnoyanceMean))^2)
 
-eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m10ipredMeans,
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m10fpredMeans,
                      measured_target='dAnnoyanceMean', measured_ci_low='dAnnoyanceMeanCI_Low',
                      measured_ci_high='dAnnoyanceMeanCI_High', fitted='estimate')
 
 # using ggplot, plot the predicted fit against the responses in predictMeans
-ggplot(data=cbind(m10ipredMeans,
+ggplot(data=cbind(m10fpredMeans,
                   response=stimDataNoAmb$dAnnoyanceMean,
                   responseCI_Low=stimDataNoAmb$dAnnoyanceMeanCI_Low,
                   responseCI_High=stimDataNoAmb$dAnnoyanceMeanCI_High)) +
@@ -5621,392 +5646,15 @@ if (saveplots){
 
 ```
 
-##### analyse population-average predictions
-
-```{r}
-
-pred_mod <- m10i
-fitDat <- insight::get_data(pred_mod)
-vc <- vcov(pred_mod, type="bias-corrected")
-
-n_sweep  <- 25
-
-x_main    <- "Detect0p5dBIntEx50MaxLRScl"
-
-x_sweep <- seq(min(stimDataNoAmbPlot[[x_main]]),
-               max(stimDataNoAmbPlot[[x_main]]),
-               length.out=25)
-
-m10ipred <- marginaleffects::avg_predictions(pred_mod, fitDat,
-                                              variables = list(Detect0p5dBIntEx50MaxLRScl=x_sweep),
-                                                  by=c("Detect0p5dBIntEx50MaxLRScl"),
-                                                  vcov=vc,
-                                                  transform=transform_dAnnoy) |>
-  add_original_units(subjDataNoAmbScaling)
-
-
-m10ipredEvt <- marginaleffects::avg_predictions(pred_mod, fitDat,
-                                              variables = list(Detect0p5dBIntEx50MaxLRScl=x_sweep),
-                                                  by=c("Detect0p5dBIntEx50MaxLRScl", "UASEvents"),
-                                                  vcov=vc,
-                                                  transform=transform_dAnnoy) |>
-  add_original_units(subjDataNoAmbScaling)
-
-
-q1 <- 0.1
-q2 <- 0.9
-
-
-m10ipredDdR <- marginaleffects::avg_predictions(pred_mod, fitDat,
-                                              variables = list(Detect0p5dBIntEx50MaxLRScl=x_sweep,
-                                                dRoughECMA05ExStd=seq(-1, 3.15, 0.8),
-                                                PartSharpvBSHMPowAvgStd=to_model(
-                                                  unname(quantile(stimDataNoAmb$PartSharpvBSHMPowAvg,
-                                                                  c(q1, q2))),
-                                                  "PartSharpvBSHMPowAvgStd", subjDataNoAmbScaling)),
-                                          by = c("Detect0p5dBIntEx50MaxLRScl", "dRoughECMA05ExStd",
-                                                 "PartSharpvBSHMPowAvgStd"),
-                                          vcov = vc,
-                                                  transform=transform_dAnnoy) |>
-  add_original_units(subjDataNoAmbScaling) |>
-  dplyr::mutate(dRoughECMA05Ex = num_factor(dRoughECMA05Ex),
-                PartSharpvBSHMPowAvg     = num_factor(PartSharpvBSHMPowAvg))
-
-gc()
-
-m10ipredDdT <- marginaleffects::avg_predictions(pred_mod, fitDat,
-                                              variables = list(Detect0p5dBIntEx50MaxLRScl=x_sweep,
-                                                dTonalECMAAvgStd=seq(-1.2, 3, 0.8),
-                                                PartSharpvBSHMPowAvgStd=to_model(
-                                                  unname(quantile(stimDataNoAmb$PartSharpvBSHMPowAvg,
-                                                                  c(q1, q2))),
-                                                  "PartSharpvBSHMPowAvgStd", subjDataNoAmbScaling)),
-                                          by = c("Detect0p5dBIntEx50MaxLRScl", "dTonalECMAAvgStd",
-                                                 "PartSharpvBSHMPowAvgStd"),
-                                          vcov = vc,
-                                                  transform=transform_dAnnoy) |>
-  add_original_units(subjDataNoAmbScaling) |>
-  dplyr::mutate(PartSharpvBSHMPowAvg = num_factor(PartSharpvBSHMPowAvg),
-                dTonalECMAAvg     = num_factor(dTonalECMAAvg))
-
-gc()
-
-q_levels <- c(0.1, 0.5, 0.9)            # quantiles used for "low / mid / high" slices
-
-
-# sqm 1
-
-sqm1 <- "dTonalECMAAvgStd"
-sqm1_orig <- subjDataNoAmbScaling$variable[subjDataNoAmbScaling$new_variable == sqm1]
-sqm1_q <- unname(quantile(stimDataNoAmbPlot[[sqm1]], q_levels))
-grid_vars <- list(
-  x_sweep, 
-  sqm1_q
-) |> setNames(c(x_main, sqm1))
-
-m10ipredT <- marginaleffects::avg_predictions(pred_mod, fitDat,
-                                variables = grid_vars,
-                                by=c(x_main, names(grid_vars)[-1]),
-                                vcov=vc,
-                                transform=transform_dAnnoy) |>
-  add_original_units(subjDataNoAmbScaling) |>
-  dplyr::mutate(dplyr::across(
-      dplyr::all_of(c(names(grid_vars)[-1], sqm1_orig)), 
-      ~ num_factor(.x, digits=2)
-    ))
-
-# sqm 2
-
-sqm2 <- "PartSharpvBSHMPowAvgStd"
-sqm2_orig <- subjDataNoAmbScaling$variable[subjDataNoAmbScaling$new_variable == sqm2]
-sqm2_q <- unname(quantile(stimDataNoAmbPlot[[sqm2]], q_levels))
-grid_vars <- list(
-  x_sweep, 
-  sqm2_q
-) |> setNames(c(x_main, sqm2))
-
-m10ipredS <- marginaleffects::avg_predictions(pred_mod, fitDat,
-                                variables = grid_vars,
-                                by=c(x_main, names(grid_vars)[-1]),
-                                vcov=vc,
-                                transform=transform_dAnnoy) |>
-  add_original_units(subjDataNoAmbScaling) |>
-  dplyr::mutate(dplyr::across(
-      dplyr::all_of(c(names(grid_vars)[-1], sqm2_orig)),
-      ~ num_factor(.x, digits=2)
-    ))
-
-# sqm 3
-sqm3 <- "dRoughECMA05ExStd"
-sqm3_orig <- subjDataNoAmbScaling$variable[subjDataNoAmbScaling$new_variable == sqm3]
-sqm3_q <- unname(quantile(stimDataNoAmbPlot[[sqm3]], q_levels))
-grid_vars <- list(
-  x_sweep, 
-  sqm3_q
-) |> setNames(c(x_main, sqm3))
-
-m10ipredR <- marginaleffects::avg_predictions(pred_mod, fitDat,
-                                variables = grid_vars,
-                                by=c(x_main, names(grid_vars)[-1]),
-                                vcov=vc,
-                                transform=transform_dAnnoy) |>
-  add_original_units(subjDataNoAmbScaling) |>
-  dplyr::mutate(dplyr::across(
-      dplyr::all_of(c(names(grid_vars)[-1], sqm3_orig)),
-      ~ num_factor(.x, digits=2)
-    ))
-
-# # prediction with varying SQM values
-# oth   <- c("dTonalECMAAvgStd", "dRoughECMA05ExStd", "PartSharpvBSHMPowAvgStd")
-# slope <- sapply(oth, \(v) coef(lm(stimDataNoAmbPlot[[v]] ~ stimDataNoAmbPlot[[x_main]]))[[2]])
-# 
-# m10ipred2 <- lapply(x_sweep, \(x) {
-#     nd <- fitDat
-#     for (v in oth) nd[[v]] <- fitDat[[v]] + slope[[v]] * (x - fitDat[[x_main]])
-#     nd[[x_main]] <- x
-#     p <- marginaleffects::avg_predictions(pred_mod, newdata = nd, vcov = vc,
-#                                           transform = transform_dAnnoy)
-#     p[[x_main]] <- x
-#     p
-# }) |>
-#     dplyr::bind_rows() |>
-#     add_original_units(subjDataNoAmbScaling)
-
-```
-
-##### visualise predictions
-
-```{r}
-
-
-p1 <- ggplot(data=m10ipred) +
-              theme(panel.grid = element_blank(), aspect.ratio=1.35,
-                    text = element_text(family = "serif", size=16),
-                    axis.text=element_text(family = "serif", size=14)) +
-              
-              geom_point(data=stimDataNoAmb,
-                         aes(x=Detect0p5dBIntEx50MaxLR, y=dAnnoyanceMean,
-                             colour=AmbientEnvCore, shape=AmbientEnvCore),
-                         alpha=0.55, size=2) +
-              
-              scale_color_viridis(option='magma', direction=1, discrete=TRUE, begin = 0.2, end = 0.8,
-                                  guide=guide_legend(title="Ambient env.", reverse=TRUE)) +
-              scale_shape_manual(values=c(6, 2, 0, 3), guide=guide_legend(title="Ambient env.", reverse=TRUE)) +
-  
-              geom_ribbon(aes(x=Detect0p5dBIntEx50MaxLR, ymin=conf.low, ymax=conf.high),
-                          fill='black', alpha=0.15) +
-              
-              geom_line(aes(x=Detect0p5dBIntEx50MaxLR, y=estimate), colour='black', linewidth=1) +
-
-              scale_x_continuous(breaks = scales::breaks_width(7)) +
-              
-              scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
-              
-              labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s],",",~dB~re.~1)), y="Mean change in annoyance")
-
-
-p2 <- ggplot(data=m10ipredEvt) +
-  theme(panel.grid = element_blank(), aspect.ratio=1.35,
-        text = element_text(family = "serif", size=16),
-        axis.text=element_text(family = "serif", size=14)) +
-  
-  geom_point(data=stimDataNoAmbPlot,
-             aes(x=Detect0p5dBIntEx50MaxLR, y=dAnnoyanceMean,
-                 colour=factor(UASEvents), shape=factor(UASEvents)),
-             alpha=0.55, size=2) +
-  
-  geom_ribbon(aes(x=Detect0p5dBIntEx50MaxLR, ymin=conf.low, ymax=conf.high, fill=factor(UASEvents)),
-              alpha=0.15) +
-  
-  geom_line(aes(x=Detect0p5dBIntEx50MaxLR, y=estimate, colour=factor(UASEvents)), linewidth=1) +
-  
-  scale_color_viridis(option='viridis', direction=1, discrete=TRUE, begin = 0.2, end = 0.8,
-                      guide=guide_legend(title="UAS events", reverse=TRUE)) +
-  scale_fill_viridis(option='viridis', direction=1, discrete=TRUE, begin = 0.2, end = 0.8,
-                     guide=guide_legend(title="UAS events", reverse=TRUE)) +
-  scale_shape_manual(values=c(4, 5, 7), guide=guide_legend(title="UAS events", reverse=TRUE)) +
-
-  scale_x_continuous(breaks = scales::breaks_width(7)) +
-  scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
-  
-  labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s],",",~dB~re.~1)), y="Mean change in annoyance")
-
-p3 <- plot_slice(m10ipredDdR, stimDataNoAmb,
-                 x = "Detect0p5dBIntEx50MaxLR", y = "dAnnoyanceMean",
-                 colour_v = "dRoughECMA05Ex",
-                 facet_v  = "PartSharpvBSHMPowAvg",
-                 facet_labeller = label_bquote(rows = UAS~italic(S)[part.]^"*"*","~acum["vB-Z"~"|"~"SHM"] %->%
-                                                 .(as.character(PartSharpvBSHMPowAvg))),
-                 q = c(q1, q2), option = "mako",
-                 colour_title = expression(paste(UAS~Delta*italic(R)[5]*","~asper["SHM"])),
-                 colour_breaks = to_original(seq(-1, 3.15, 0.8),
-                                             "dRoughECMA05ExStd", subjDataNoAmbScaling)) +
-  scale_x_continuous(breaks = scales::breaks_width(7)) +
-  scale_y_continuous(breaks = seq(-10, 10, by = 1), limits = c(-2, 8)) +
-  labs(x = expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s], ",", ~dB~re.~1)),
-       y = "Mean change in annoyance") +
-  theme(panel.grid = element_blank(), aspect.ratio = 1.35,
-        text = element_text(family = "serif", size = 16),
-        axis.text.x = element_text(family = "serif", size = 10),
-        axis.text.y = element_text(family = "serif", size = 14))
-
-
-p4 <- plot_slice(m10ipredDdT, stimDataNoAmb,
-                 x = "Detect0p5dBIntEx50MaxLR", y = "dAnnoyanceMean",
-                 colour_v = "dTonalECMAAvg",
-                 facet_v  = "PartSharpvBSHMPowAvg",
-                 facet_labeller = label_bquote(rows = UAS~italic(S)[part.]^"*"*","~acum["vB-Z"~"|"~"SHM"] %->%
-                                                 .(as.character(PartSharpvBSHMPowAvg))),
-                 q = c(q1, q2), option = "rocket",
-                 colour_title = expression(paste(UAS~bar(Delta*italic(T))*","~tu["SHM"])),
-                 colour_breaks = to_original(seq(-1.2, 3, 0.8),
-                                             "dTonalECMAAvgStd", subjDataNoAmbScaling)) +
-  scale_x_continuous(breaks = scales::breaks_width(7)) +
-  scale_y_continuous(breaks = seq(-10, 10, by = 1), limits = c(-2, 8)) +
-  labs(x = expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s], ",", ~dB~re.~1)),
-       y = "Mean change in annoyance") +
-  theme(panel.grid = element_blank(), aspect.ratio = 1.35,
-        text = element_text(family = "serif", size = 16),
-        axis.text.x = element_text(family = "serif", size = 10),
-        axis.text.y = element_text(family = "serif", size = 14))
-
-
-
-sqm_title <- expression(paste(Delta*italic(R)[5]*","~asper["SHM"]))
-p5 <- ggplot(data=m10ipredR) +
-    plot_theme +
-    
-    geom_point(data=stimDataNoAmbPlot,
-               aes(x=.data[[x_main]], y=dAnnoyanceMean,
-                   colour=.data[[sqm3_orig]]),
-               alpha=0.55, size=2) +
-    scale_color_viridis_c(option='rocket', direction=1,
-                          breaks=to_original(sqm3_q, sqm3, subjDataNoAmbScaling),
-                        begin = 0.2, end = 0.8, labels=\(x) sprintf("%.2f", x),
-                        guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-
-    ggnewscale::new_scale_colour() +
-  
-    geom_ribbon(aes(x=.data[[x_main]], ymin=conf.low, ymax=conf.high, fill=.data[[sqm3_orig]]),
-                alpha=0.15) +
-    geom_line(aes(x=.data[[x_main]], y=estimate, colour=.data[[sqm3_orig]]), linewidth=1) +
-    
-    scale_color_viridis_d(option='rocket', direction=1, begin = 0.2, end = 0.8,
-                        guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-    scale_fill_viridis_d(option='rocket', direction=1, begin = 0.2, end = 0.8,
-                       guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-  
-    scale_orig(x_main, subjDataNoAmbScaling, by = 10, digits = 0) +
-    
-    scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
-    
-    labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s],",",~dB~re.~1)), y="Mean change in annoyance")
-
-
-sqm_title <- expression(paste(bar(Delta*italic(T))*","~tu[SHM]))
-p6 <- ggplot(data=m10ipredT) +
-    plot_theme +
-    
-    geom_point(data=stimDataNoAmbPlot,
-               aes(x=.data[[x_main]], y=dAnnoyanceMean,
-                   colour=.data[[sqm1_orig]]),
-               alpha=0.55, size=2) +
-    scale_color_viridis_c(option='mako', direction=1,
-                          breaks=to_original(sqm1_q, sqm1, subjDataNoAmbScaling),
-                          begin = 0.2, end = 0.8, labels=\(x) sprintf("%.2f", x),
-                        guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-
-    ggnewscale::new_scale_colour() +
-  
-    geom_ribbon(aes(x=.data[[x_main]], ymin=conf.low, ymax=conf.high, fill=.data[[sqm1_orig]]),
-                alpha=0.15) +
-    geom_line(aes(x=.data[[x_main]], y=estimate, colour=.data[[sqm1_orig]]), linewidth=1) +
-    
-    scale_color_viridis_d(option='mako', direction=1, begin = 0.2, end = 0.8,
-                        guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-    scale_fill_viridis_d(option='mako', direction=1, begin = 0.2, end = 0.8,
-                       guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-  
-    scale_orig(x_main, subjDataNoAmbScaling, by = 10, digits = 0) +
-    
-    scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
-    
-    labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s],",",~dB~re.~1)), y="Mean change in annoyance")
-
-sqm_title <- expression(paste(italic(S)[part.]^"*"*","~acum["vB-Z"~"|"~"SHM"]))
-p7 <- ggplot(data=m10ipredS) +
-    plot_theme +
-    
-    geom_point(data=stimDataNoAmbPlot,
-               aes(x=.data[[x_main]], y=dAnnoyanceMean,
-                   colour=.data[[sqm2_orig]]),
-               alpha=0.55, size=2) +
-    scale_color_viridis_c(option='cividis', direction=1,
-                          breaks=to_original(sqm2_q, sqm2, subjDataNoAmbScaling),
-                          begin = 0.2, end = 0.8, labels=\(x) sprintf("%.2f", x),
-                        guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-
-    ggnewscale::new_scale_colour() +
-  
-    geom_ribbon(aes(x=.data[[x_main]], ymin=conf.low, ymax=conf.high, fill=.data[[sqm2_orig]]),
-                alpha=0.15) +
-    geom_line(aes(x=.data[[x_main]], y=estimate, colour=.data[[sqm2_orig]]), linewidth=1) +
-    
-    scale_color_viridis_d(option='cividis', direction=1, begin = 0.2, end = 0.8,
-                        guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-    scale_fill_viridis_d(option='cividis', direction=1, begin = 0.2, end = 0.8,
-                       guide=guide_legend(title=sqm_title, reverse=TRUE)) +
-  
-    scale_orig(x_main, subjDataNoAmbScaling, by = 10, digits = 0) +
-    
-    scale_y_continuous(breaks=seq(-10, 10, by=1), limits=c(-2, 8)) +
-    
-    labs(x=expression(paste(UAS~italic(d*"'")[Sigma*50*","*0.5*s],",",~dB~re.~1)), y="Mean change in annoyance")
-
-
-p1p2 <- (p1 / p2) + plot_layout(guides = 'collect', axes='collect')
-
-p3p4 <- (p3 | p4) + plot_layout(guides = 'collect', axes='collect')
-
-(p1p2 | p3p4) + plot_layout(widths = c(0.7, 2)) & 
-  theme(legend.position = "right")
-
-if (saveplots){
-  
-  filename <- "dAnnoyMn_PredMod_DetdSQnetDdRdI_geeQb"
-
-  ggsave(filename=paste(filename, ".svg", sep=""), width=15, height=8, path=file.path(outFigPath, "svg"))
-  unlink(paste(filename, ".svg", sep=""))
-
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=15, height=8, path=file.path(outFigPath, "pdf"))
-  unlink(paste(filename, ".pdf", sep=""))
-}
-
-
-p5 | p6 | p7
-
-if (saveplots){
-  
-  filename <- "dAnnoyMn_PredMod_DetdSQnetDSQMs_geeQb"
-
-  ggsave(filename=paste(filename, ".svg", sep=""), width=15, height=4, path=file.path(outFigPath, "svg"))
-  unlink(paste(filename, ".svg", sep=""))
-
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=15, height=4, path=file.path(outFigPath, "pdf"))
-  unlink(paste(filename, ".pdf", sep=""))
-}
-
-```
-
 ### generate deployment version
 
 ```{r}
 
-m10i_deploy <- deploy_mean_model(m10i,
-                                 centred_vars=list(Detect0p5dBIntEx50MaxLRScl="Detect0p5dBIntEx50MaxLR"),
+m10f_deploy <- deploy_mean_model(m10f,
+                                 centred_vars=list(Detect0p1dBIntEx50MaxLRScl="Detect0p1dBIntEx50MaxLR"),
                                  stdised_vars=list(PartSharpvBSHMPowAvgStd="PartSharpvBSHMPowAvg",
                                                    dRoughECMA05ExStd="dRoughECMA05Ex",
-                                                   dTonalECMAAvgStd="dTonalECMAAvg"),
+                                                   dImpulsLoudWZAvgStd="dImpulsLoudWZAvg"),
                                  scaling_data=subjDataNoAmb,
                                  TrialNumberStd=0, coef_simplify=T, verbose=TRUE)
 
@@ -6020,10 +5668,10 @@ m10i_deploy <- deploy_mean_model(m10i,
 if (savedata) {
 
   filename = "dA_DetdSQnet_Qb"
-  saveRDS(m10i, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
+  saveRDS(m10f, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
 
   filename = "dA_DetdSQnet_Qb_deploy"
-  saveRDS(m10i_deploy, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
+  saveRDS(m10f_deploy, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
 
 }
 
@@ -6034,7 +5682,7 @@ if (savedata) {
 ```{r}
 
 m11formula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.03*EPNLLAF50diffScl) - 1.0727278)*I(log10(UASEvents) - 0.16481) +
+  I(exp(0.03*EPNLLAF50diffScl) - 1.0727278)*I(log10(UASEvents) - 0.119715577) +
   PartSharpvBSHMPowAvgStd*I(exp(0.03*EPNLLAF50diffScl) - 1.0727278) +
   PartTonLdSHMPowAvgStd*I(exp(0.03*EPNLLAF50diffScl) - 1.0727278) +
   dImpulsLoudWZAvgStd + dFluctOV10ExStd + UASRoughECMA10ExStd
@@ -6045,7 +5693,7 @@ m11Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber'
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m11bformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.03*EPNLLAF50diffScl) - 1.0727278)*I(log10(UASEvents) - 0.16481) +
+  I(exp(0.03*EPNLLAF50diffScl) - 1.0727278)*I(log10(UASEvents) - 0.119715577) +
   PartSharpvBSHMPowAvgStd*I(exp(0.03*EPNLLAF50diffScl) - 1.0727278) +
   dTonalECMAAvgStd*I(exp(0.03*EPNLLAF50diffScl) - 1.0727278) +
   dImpulsLoudWZAvgStd + dFluctOV10ExStd + UASRoughECMA10ExStd
@@ -6056,7 +5704,7 @@ m11bData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m11cformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.03*EPNLLAF50diffScl) - 1.0727278)*I(log10(UASEvents) - 0.16481) +
+  I(exp(0.03*EPNLLAF50diffScl) - 1.0727278)*I(log10(UASEvents) - 0.119715577) +
   PartSharpvBSHMPowAvgStd*I(exp(0.03*EPNLLAF50diffScl) - 1.0727278) +
   PartTonLdSHMPowAvgStd*I(exp(0.03*EPNLLAF50diffScl) - 1.0727278) +
   dImpulsSHM05ExStd + dFluctOV10ExStd + UASRoughECMA10ExStd
@@ -6067,7 +5715,7 @@ m11cData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m11dformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.03*EPNLLAF50diffScl) - 1.0727278)*I(log10(UASEvents) - 0.16481) +
+  I(exp(0.03*EPNLLAF50diffScl) - 1.0727278)*I(log10(UASEvents) - 0.119715577) +
   PartSharpvBSHMPowAvgStd*I(exp(0.03*EPNLLAF50diffScl) - 1.0727278) +
   dTonalECMAAvgStd*I(exp(0.03*EPNLLAF50diffScl) - 1.0727278) +
   dImpulsSHM05ExStd + dFluctOV10ExStd + UASRoughECMA10ExStd
@@ -6078,7 +5726,7 @@ m11dData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber
   dplyr::filter(!is.na(TrialNumber) & !is.na(dAnnoyanceOrdBetaScl))
 
 m11eformula <- dAnnoyanceOrdBetaScl ~ TrialNumberStd +
-  I(exp(0.03*EPNLLAF50diffScl) - 1.0727278) + I(log10(UASEvents) - 0.16481) +
+  I(exp(0.03*EPNLLAF50diffScl) - 1.0727278) + I(log10(UASEvents) - 0.119715577) +
   PartSharpvBSHMPowAvgStd*I(exp(0.03*EPNLLAF50diffScl) - 1.0727278) +
   dTonalECMAAvgStd*I(exp(0.03*EPNLLAF50diffScl) - 1.0727278) +
   dImpulsSHM05ExStd + dFluctOV10ExStd + UASRoughECMA10ExStd
@@ -6187,11 +5835,11 @@ m11e_cv <- cv_glmgee(m11e, id_col="ID", waves_col="TrialNumber", K=cv_folds, see
           cv_aggregated_metrics(backtransform_fn=transform_dAnnoy)
 
 geeModelPerformance(m1b, m2, m3i, m4, m5k, m6, m7g,
-                    m8b, m9h, m10i, m11, m11b, m11c, m11d, m11e,
+                    m8b, m9h, m10f, m11, m11b, m11c, m11d, m11e,
                     transform=transform_dAnnoy)
 
 compare_cv_results(list(m1b=m1b_cv, m2=m2_cv, m3i=m3i_cv, m4=m4_cv, m5k=m5k_cv,
-                        m6=m6_cv, m7g=m7g_cv, m8b=m8b_cv, m9h=m9h_cv, m10i=m10i_cv,
+                        m6=m6_cv, m7g=m7g_cv, m8b=m8b_cv, m9h=m9h_cv, m10f=m10f_cv,
                         m11=m11_cv, m11b=m11b_cv, m11c=m11c_cv, m11d=m11d_cv,
                         m11e=m11e_cv))
 
@@ -6375,7 +6023,7 @@ m11gformula <- update(m11dformula, . ~ . - dFluctOV10ExStd)
 m11gformula
 
 m11hformula <- update(m11dformula, . ~ . - dFluctOV10ExStd -
-                        I(exp(0.03*EPNLLAF50diffScl) - 1.0727278):I(log10(UASEvents) - 0.16481))
+                        I(exp(0.03*EPNLLAF50diffScl) - 1.0727278):I(log10(UASEvents) - 0.119715577))
 m11hformula
 
 m11iformula <- update(m11dformula, . ~ . - dFluctOV10ExStd -
@@ -6393,7 +6041,6 @@ m11kformula
 m11lformula <- update(m11dformula, . ~ . - dImpulsSHM05ExStd -
                         PartSharpvBSHMPowAvgStd:I(exp(0.03*EPNLLAF50diffScl) - 1.0727278))
 m11lformula
-
 
 m11mformula <- update(m11dformula, . ~ . - dFluctOV10ExStd -
                         dTonalECMAAvgStd:I(exp(0.03*EPNLLAF50diffScl) - 1.0727278) -
@@ -7048,21 +6695,21 @@ write.csv(dAnnoy_CV_res, file=file.path(outDataPath, "dAnnoy_CV_results.csv"),
 # Change in highly annoyed
 
 ## Benchmark categorical variables
-(there is no model 11, we just jump to model 12 for convenience)
+
 ### model 12 formula
 
 ```{r}
 # the interaction term between LAE and AmbientVariant caused numerical problems 
 m12formula <- dProbHA20k ~ 1 + TrialNumberStd + AmbientVariant +
-  UASLAEMaxLRScl*AmbientEnvCore + UASLAEMaxLRScl*I(log10(UASEvents) - 0.16481)
+  UASLAEMaxLRScl*AmbientEnvCore + UASLAEMaxLRScl*I(log10(UASEvents) - 0.119715577)
 
 
 m12Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                  all.vars(m12formula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
-m12bformula <- dProbHA20k ~ 1 + TrialNumberStd + AmbientEnvCore*I(log10(UASEvents) - 0.16481) +
-  AmbientEnvCore*UASOperation + AmbientEnvCore*UASType + UASType*I(log10(UASEvents) - 0.16481) +
+m12bformula <- dProbHA20k ~ 1 + TrialNumberStd + AmbientEnvCore*I(log10(UASEvents) - 0.119715577) +
+  AmbientEnvCore*UASOperation + AmbientEnvCore*UASType + UASType*I(log10(UASEvents) - 0.119715577) +
   AmbientVariant + UASProximity + UASStart
 
 m12bData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
@@ -8011,7 +7658,7 @@ if (saveplots){
 
 ```{r}
 
-m13formula <- dProbHA20k ~ TrialNumberStd + UASLAEMaxLRScl*I(log10(UASEvents) - 0.16481)
+m13formula <- dProbHA20k ~ TrialNumberStd + UASLAEMaxLRScl*I(log10(UASEvents) - 0.119715577)
 
 m13Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                  all.vars(m13formula)), drop=FALSE] |>
@@ -8175,7 +7822,7 @@ m13_deploy <- deploy_mean_model(m13,
 
 ```{r}
 
-m14formula <- dProbHA20k ~ TrialNumberStd + UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.16481) +
+m14formula <- dProbHA20k ~ TrialNumberStd + UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.119715577) +
   UASTonLdECMAPowAvgStd + UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd +
   UASFluctOV10ExStd + UASRoughDW10ExStd
 m14formula
@@ -8184,7 +7831,7 @@ m14Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber'
                                  all.vars(m14formula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
-m14bformula <- dProbHA20k ~ TrialNumberStd + UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.16481) +
+m14bformula <- dProbHA20k ~ TrialNumberStd + UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.119715577) +
   UASTonalECMA05ExStd + UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd +
   UASFluctOV10ExStd + UASRoughDW10ExStd
 m14bformula
@@ -8440,11 +8087,11 @@ m14fformula <- update(m14dformula, . ~ . - UASImpulsSHMAvgStd - UASSharpvBISO105
 m14fformula
 
 m14gformula <- update(m14dformula, . ~ . - UASImpulsSHMAvgStd - UASSharpvBISO105ExStd -
-                        UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.16481))
+                        UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.119715577))
 m14gformula
 
 m14hformula <- update(m14dformula, . ~ . - UASImpulsSHMAvgStd - UASSharpvBISO105ExStd -
-                        UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.16481) -
+                        UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.119715577) -
                         UASTonalECMA05ExStd)
 m14hformula
 
@@ -8454,7 +8101,7 @@ m14iformula
 
 
 m14jformula <- update(m14dformula, . ~ . - UASImpulsSHMAvgStd -
-                        UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.16481))
+                        UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.119715577))
 m14jformula
 
 m14kformula <- update(m14dformula, . ~ . - UASImpulsSHMAvgStd - UASSharpvBISO105ExStd -
@@ -8709,7 +8356,7 @@ if (savedata) {
 ```{r}
 
 m15formula <- dProbHA20k ~ TrialNumberStd +
-  UASLAEMaxLRScl*I(log10(UASEvents) - 0.16481) +
+  UASLAEMaxLRScl*I(log10(UASEvents) - 0.119715577) +
   UASLAEMaxLRScl*AmbientEnvCore
 
 m15Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
@@ -8717,7 +8364,7 @@ m15Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber'
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
 m15bformula <- dProbHA20k ~ TrialNumberStd +
-  UASLAEMaxLRScl*I(log10(UASEvents) - 0.16481) +
+  UASLAEMaxLRScl*I(log10(UASEvents) - 0.119715577) +
   AmbientEnvCore
 
 ```
@@ -8980,13 +8627,13 @@ m15b_deploy <- deploy_mean_model(m15b,
 ```{r}
 
 m16formula <- dProbHA20k ~ TrialNumberStd + UASLAF50ExMaxLRScl*AmbientEnvCore + 
-  UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.16481) +
+  UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.119715577) +
   UASTonalECMA05ExStd + UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd +
   UASFluctOV10ExStd + UASRoughDW10ExStd
 m16formula
 
 m16aformula <- dProbHA20k ~ TrialNumberStd + UASLAF50ExMaxLRScl + AmbientEnvCore + 
-  UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.16481) +
+  UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.119715577) +
   UASTonalECMA05ExStd + UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd +
   UASFluctOV10ExStd + UASRoughDW10ExStd
 m16aformula
@@ -9591,19 +9238,19 @@ if (savedata) {
 
 ```{r}
 
-m17formula <- dProbHA20k ~ TrialNumberStd + LAeqLAF10diffScl*I(log10(UASEvents) - 0.16481)
+m17formula <- dProbHA20k ~ TrialNumberStd + LAeqLAF10diffScl*I(log10(UASEvents) - 0.119715577)
 
 m17Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                  all.vars(m17formula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
-m17bformula <- dProbHA20k ~ TrialNumberStd + LAeqdiffScl*I(log10(UASEvents) - 0.16481)
+m17bformula <- dProbHA20k ~ TrialNumberStd + LAeqdiffScl*I(log10(UASEvents) - 0.119715577)
 
 m17bData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                   all.vars(m17bformula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
-m17cformula <- dProbHA20k ~ TrialNumberStd + LAeqLAF10diffScl + I(log10(UASEvents) - 0.16481)
+m17cformula <- dProbHA20k ~ TrialNumberStd + LAeqLAF10diffScl + I(log10(UASEvents) - 0.119715577)
 
 ```
 
@@ -9794,7 +9441,7 @@ m17c_deploy <- deploy_mean_model(m17c,
 ```{r}
 
 m18formula <- dProbHA20k ~ TrialNumberStd +
-  LAeqLAF10diffScl*I(log10(UASEvents) - 0.16481) +
+  LAeqLAF10diffScl*I(log10(UASEvents) - 0.119715577) +
   UASTonalECMA05ExStd + UASSharpvBISO105ExStd + UASImpulsLoudWZAvgStd +
   UASFluctOV10ExStd + UASRoughDW10ExStd
 m18formula
@@ -9811,7 +9458,7 @@ m18bData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber
                                   all.vars(m18bformula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
-m18cformula <- update(m18formula, . ~ . - LAeqLAF10diffScl:I(log10(UASEvents) - 0.16481))
+m18cformula <- update(m18formula, . ~ . - LAeqLAF10diffScl:I(log10(UASEvents) - 0.119715577))
 m18cformula
 
 ```
@@ -10033,12 +9680,12 @@ m18fformula <- update(m18cformula, . ~ . - UASSharpvBISO105ExStd -
 m18fformula
 
 m18gformula <- update(m18cformula, . ~ . - UASSharpvBISO105ExStd -
-                        UASTonalECMA05ExStd - I(log10(UASEvents) - 0.16481))
+                        UASTonalECMA05ExStd - I(log10(UASEvents) - 0.119715577))
 m18gformula
 
 m18hformula <- update(m18cformula, . ~ . - UASSharpvBISO105ExStd -
                         UASTonalECMA05ExStd +
-                        UASImpulsLoudWZAvgStd:I(log10(UASEvents) - 0.16481))
+                        UASImpulsLoudWZAvgStd:I(log10(UASEvents) - 0.119715577))
 m18hformula
 
 m18iformula <- update(m18cformula, . ~ . - UASSharpvBISO105ExStd)
@@ -10636,16 +10283,16 @@ if (savedata) {
 ```{r}
 
 m19formula <- dProbHA20k ~ TrialNumberStd +
-  UASLoudISO1PowAvgStd*I(log10(UASEvents) - 0.16481) +
-  UASImpulsLoudWZPowAvgStd + UASSharpAurISO1MedStd + dTonalAwSHM05ExStd +
-  UASFluctFZ05ExStd + UASRoughDW10ExStd
+  UASLAF50ExMaxLRScl*I(log10(UASEvents) - 0.119715577) +
+  UASImpulsLoudWZAvgStd + UASSharpvBISO105ExStd + dTonalAwSHM05ExStd +
+  UASFluctOV10ExStd + UASRoughDW10ExStd
 m19formula
 
 m19Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                  all.vars(m19formula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
-m19bformula <- update(m19formula, . ~ . - UASImpulsLoudWZPowAvgStd +
+m19bformula <- update(m19formula, . ~ . - UASImpulsLoudWZAvgStd +
                         dImpulsSHM05ExStd)
 m19bformula
 
@@ -10654,7 +10301,7 @@ m19bData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
 m19cformula <- update(m19formula, . ~ . - dTonalAwSHM05ExStd +
-                        UASTonShpAurSHM05ExStd)
+                        PartTonLdSHMPowAvgStd)
 m19cformula
 
 m19cData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
@@ -10662,14 +10309,13 @@ m19cData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
 m19dformula <- update(m19formula, . ~ . - dTonalAwSHM05ExStd +
-                        UASTonShpAurSHM05ExStd - UASImpulsLoudWZPowAvgStd +
+                        PartTonLdSHMPowAvgStd - UASImpulsLoudWZAvgStd +
                         dImpulsSHM05ExStd)
 m19dformula
 
 m19dData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                  all.vars(m19dformula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
-
 
 ```
 
@@ -10767,9 +10413,7 @@ compare_cv_results(list(m12=m12_cv, m13=m13_cv, m14i=m14i_cv, m15b=m15b_cv, m16d
 ```{r}
 
 m19dpredMeans <- avg_predictions_hybrid(m19d, newdata=na.omit(m19dData),
-                                      by=c("StimID",
-                                           "UASLoudISO1PowAvgStd",
-                                           "UASEvents"),
+                                      by=c("StimID"),
                                       vcov=vcov(m19d, type='bias-corrected')) |>
   dplyr::arrange(StimID)
 
@@ -10818,16 +10462,16 @@ m19d.resP <- residuals(m19d, type="pearson", plot.it=FALSE)
 used <- complete.cases(m19dData[all.vars(m19dformula)])
 
 arm::binnedplot(fitted(m19d), m19d.resP)
-arm::binnedplot(m19dData$UASLoudISO1PowAvgStd[used], residuals(m19d, type = "pearson"),
-                 xlab = "UASLoudISO1PowAvgStd")
+arm::binnedplot(m19dData$UASLAF50ExMaxLRScl[used], residuals(m19d, type = "pearson"),
+                 xlab = "UASLAF50ExMaxLRScl")
 arm::binnedplot(m19dData$dImpulsSHM05ExStd[used], residuals(m19d, type = "pearson"),
                  xlab = "dImpulsSHM05ExStd")
-arm::binnedplot(m19dData$UASTonShpAurSHM05ExStd[used], residuals(m19d, type = "pearson"),
-                 xlab = "UASTonShpAurSHM05ExStd")
-arm::binnedplot(m19dData$UASSharpAurISO1MedStd[used], residuals(m19d, type = "pearson"),
-                 xlab = "UASSharpAurISO1MedStd")
-arm::binnedplot(m19dData$UASFluctFZ05ExStd[used], residuals(m19d, type = "pearson"),
-                 xlab = "UASFluctFZ05ExStd")
+arm::binnedplot(m19dData$PartTonLdSHMPowAvgStd[used], residuals(m19d, type = "pearson"),
+                 xlab = "PartTonLdSHMPowAvgStd")
+arm::binnedplot(m19dData$UASSharpvBISO105ExStd[used], residuals(m19d, type = "pearson"),
+                 xlab = "UASSharpvBISO105ExStd")
+arm::binnedplot(m19dData$UASFluctOV10ExStd[used], residuals(m19d, type = "pearson"),
+                 xlab = "UASFluctOV10ExStd")
 arm::binnedplot(m19dData$UASRoughDW10ExStd[used], residuals(m19d, type = "pearson"),
                  xlab = "UASRoughDW10ExStd")
 arm::binnedplot(m19dData$UASEvents[used], residuals(m19d, type = "pearson"),
@@ -10958,28 +10602,30 @@ if (saveplots){
 
 ```{r}
 
-m19fformula <- update(m19dformula, . ~ . - UASTonShpAurSHM05ExStd)
+m19fformula <- update(m19dformula, . ~ . - UASSharpvBISO105ExStd)
 m19fformula
 
-m19gformula <- update(m19dformula, . ~ . - UASTonShpAurSHM05ExStd - UASSharpAurISO1MedStd)
+m19gformula <- update(m19dformula, . ~ . - UASSharpvBISO105ExStd -
+                        PartTonLdSHMPowAvgStd)
 m19gformula
 
-m19hformula <- update(m19dformula, . ~ . - UASTonShpAurSHM05ExStd - UASSharpAurISO1MedStd -
-                        UASLoudISO1PowAvgStd:I(log10(UASEvents) - 0.16481))
+m19hformula <- update(m19dformula, . ~ . - PartTonLdSHMPowAvgStd -
+                        UASSharpvBISO105ExStd -
+                        UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.119715577))
 m19hformula
 
-m19iformula <- update(m19dformula, . ~ . - UASSharpAurISO1MedStd)
+m19iformula <- update(m19dformula, . ~ . - PartTonLdSHMPowAvgStd)
 m19iformula
 
-m19jformula <- update(m19dformula, . ~ . - UASSharpAurISO1MedStd -
-                        UASLoudISO1PowAvgStd:I(log10(UASEvents) - 0.16481))
+m19jformula <- update(m19dformula, . ~ . - UASSharpvBISO105ExStd -
+                        UASLAF50ExMaxLRScl:I(log10(UASEvents) - 0.119715577))
 m19jformula
 
 m19kformula <- update(m19dformula, . ~ . - UASRoughDW10ExStd)
 m19kformula
 
-m19lformula <- update(m19dformula, . ~ . - UASTonShpAurSHM05ExStd -
-                        UASFluctFZ05ExStd)
+m19lformula <- update(m19dformula, . ~ . - PartTonLdSHMPowAvgStd -
+                        UASFluctOV10ExStd)
 m19lformula
 
 ```
@@ -11121,47 +10767,47 @@ compare_cv_results(list(m19d=m19d_cv, m19f=m19f_cv, m19g=m19g_cv, m19h=m19h_cv,
 
 ```{r, fig.width=12, fig.height=4}
 
-m19i.resP <- residuals(m19i, type="pearson", plot.it=FALSE)
+m19l.resP <- residuals(m19l, type="pearson", plot.it=FALSE)
 
-used <- complete.cases(m19dData[all.vars(m19iformula)])
+used <- complete.cases(m19dData[all.vars(m19lformula)])
 
-arm::binnedplot(fitted(m19i), m19i.resP)
-arm::binnedplot(m19dData$UASLoudISO1PowAvgStd[used], residuals(m19i, type = "pearson"),
-                 xlab = "UASLoudISO1PowAvgStd")
-arm::binnedplot(m19dData$dImpulsSHM05ExStd[used], residuals(m19i, type = "pearson"),
+arm::binnedplot(fitted(m19l), m19l.resP)
+arm::binnedplot(m19dData$UASLAF50ExMaxLRScl[used], residuals(m19l, type = "pearson"),
+                 xlab = "UASLAF50ExMaxLRScl")
+arm::binnedplot(m19dData$dImpulsSHM05ExStd[used], residuals(m19l, type = "pearson"),
                  xlab = "dImpulsSHM05ExStd")
-arm::binnedplot(m19dData$UASTonShpAurSHM05ExStd[used], residuals(m19i, type = "pearson"),
-                 xlab = "UASTonShpAurSHM05ExStd")
-arm::binnedplot(m19dData$UASFluctFZ05ExStd[used], residuals(m19i, type = "pearson"),
-                 xlab = "UASFluctFZ05ExStd")
-arm::binnedplot(m19dData$UASRoughDW10ExStd[used], residuals(m19i, type = "pearson"),
+arm::binnedplot(m19dData$UASSharpvBISO105ExStd[used], residuals(m19l, type = "pearson"),
+                 xlab = "UASSharpvBISO105ExStd ")
+arm::binnedplot(m19dData$UASFluctOV10ExStd[used], residuals(m19l, type = "pearson"),
+                 xlab = "UASFluctOV10ExStd")
+arm::binnedplot(m19dData$UASRoughDW10ExStd[used], residuals(m19l, type = "pearson"),
                  xlab = "UASRoughDW10ExStd")
-arm::binnedplot(m19dData$UASEvents[used], residuals(m19i, type = "pearson"),
+arm::binnedplot(m19dData$UASEvents[used], residuals(m19l, type = "pearson"),
                  xlab = "UASEvents")
-arm::binnedplot(m19dData$TrialNumberStd[used], residuals(m19i, type = "pearson"),
+arm::binnedplot(m19dData$TrialNumberStd[used], residuals(m19l, type = "pearson"),
                  xlab = "TrialNumberStd")
 
-m19i.resM <- residuals(m19i, type="mahalanobis", plot.it=FALSE)
+m19l.resM <- residuals(m19l, type="mahalanobis", plot.it=FALSE)
 
 # plot Mahalanobis residuals with ggplot2 on a stem plot replacing the index by the corresponding participant ID
-geeCluster_stemplot(m19i,
-                    clusterVar=m19i.resM,
+geeCluster_stemplot(m19l,
+                    clusterVar=m19l.resM,
                     colour=mycolours[2], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Mahalanobis distance")
 
-m19i.Cook <- cooks.distance(m19i, plot.it=FALSE)
+m19l.Cook <- cooks.distance(m19l, plot.it=FALSE)
 
-geeCluster_stemplot(m19i, clusterVar=m19i.Cook,
+geeCluster_stemplot(m19l, clusterVar=m19l.Cook,
                     colour=mycolours[4], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Cook's distance")
 
-glmgee_vif(m19i)
+glmgee_vif(m19l)
 
 ```
 
@@ -11169,19 +10815,19 @@ glmgee_vif(m19i)
 
 ```{r}
 
-m19ipredMeans <- avg_predictions_hybrid(m19i, newdata=na.omit(m19dData),
+m19lpredMeans <- avg_predictions_hybrid(m19l, newdata=na.omit(m19dData),
                                       by=c("StimID"),
-                                      vcov=vcov(m19i, type='bias-corrected')) |>
+                                      vcov=vcov(m19l, type='bias-corrected')) |>
   dplyr::arrange(StimID)
 
-R2means <- 1 - sum((stimDataNoAmb$dProbHA20kMean - m19ipredMeans$estimate)^2)/sum((stimDataNoAmb$dProbHA20kMean - mean(stimDataNoAmb$dProbHA20kMean))^2)
+R2means <- 1 - sum((stimDataNoAmb$dProbHA20kMean - m19lpredMeans$estimate)^2)/sum((stimDataNoAmb$dProbHA20kMean - mean(stimDataNoAmb$dProbHA20kMean))^2)
 
-eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m19ipredMeans,
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m19lpredMeans,
                      measured_target='dProbHA20kMean', measured_ci_low='dProbHA20kMeanCI_Low',
                      measured_ci_high='dProbHA20kMeanCI_High', fitted='estimate')
 
 # using ggplot, plot the predicted fit against the responses in predictMeans
-ggplot(data=cbind(m19ipredMeans,
+ggplot(data=cbind(m19lpredMeans,
                   response=stimDataNoAmb$dProbHA20kMean,
                   responseCI_Low=stimDataNoAmb$dProbHA20kMeanCI_Low,
                   responseCI_High=stimDataNoAmb$dProbHA20kMeanCI_High)) +
@@ -11225,12 +10871,11 @@ if (saveplots){
 
 ```{r}
 
-m19i_deploy <- deploy_mean_model(m19i,
-                                stdised_vars = list(UASLoudISO1PowAvgStd = "UASLoudISO1PowAvg",
-                                                     UASTonShpAurSHM05ExStd = "UASTonShpAurSHM05Ex",
+m19l_deploy <- deploy_mean_model(m19l,
+                                 centred_vars=list(UASLAF50ExMaxLRScl="UASLAF50ExMaxLR"),
+                                stdised_vars = list(UASSharpvBISO105ExStd = "UASSharpvBISO105Ex",
                                                      dImpulsSHM05ExStd = "dImpulsSHM05Ex",
-                                                     UASRoughDW10ExStd = "UASRoughDW10Ex",
-                                                    UASFluctFZ05ExStd = "UASFluctFZ05Ex"),
+                                                     UASRoughDW10ExStd = "UASRoughDW10Ex"),
                                  scaling_data = subjDataNoAmb,
                                  TrialNumberStd=0, coef_simplify=T, verbose=TRUE)
 
@@ -11242,10 +10887,10 @@ m19i_deploy <- deploy_mean_model(m19i,
 # save the model
 if (savedata) {
   filename = "dHiA_AllSQ"
-  saveRDS(m19i, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
+  saveRDS(m19l, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
 
   filename = "dHiA_AllSQ_deploy"
-  saveRDS(m19i_deploy, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
+  saveRDS(m19l_deploy, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
 }
 
 ```
@@ -11264,17 +10909,17 @@ m20Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber'
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
 m20bformula <- dProbHA20k ~ TrialNumberStd + UASPsychAnnoyWillemsenScl +
-  AmbLAeqMaxLR + I(log10(UASEvents) - 0.16481)
+  AmbLAeqMaxLR + I(log10(UASEvents) - 0.119715577)
 
 m20bData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                  all.vars(m20bformula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
 m20cformula <- dProbHA20k ~ TrialNumberStd + AmbLAeqMaxLR +
-  UASPsychAnnoyWillemsenScl*I(log10(UASEvents) - 0.16481)
+  UASPsychAnnoyWillemsenScl*I(log10(UASEvents) - 0.119715577)
 
 m20dformula <- dProbHA20k ~ TrialNumberStd + AmbLAeqMaxLR +
-  I(log2(UASPsychAnnoyWillemsen) - 5.70805)*I(log10(UASEvents) - 0.16481)
+  I(log2(UASPsychAnnoyWillemsen) - 5.70805)*I(log10(UASEvents) - 0.119715577)
 
 m20dData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                  all.vars(m20dformula)), drop=FALSE] |>
@@ -11496,22 +11141,25 @@ if (savedata) {
 
 ```{R}
 
-m21formula <- dProbHA20k ~ TrialNumberStd + Detect0p1dBMaxEx50MaxLRScl*I(log10(UASEvents) - 0.16481)
+m21formula <- dProbHA20k ~ TrialNumberStd + Detect0p5dBMaxEx50MaxLRScl*I(log10(UASEvents) - 0.119715577)
 m21formula
 
 m21Data <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
                                  all.vars(m21formula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
-m21bformula <- dProbHA20k ~ TrialNumberStd + Detect0p5dBMaxEx50MaxLRScl*I(log10(UASEvents) - 0.16481)
+m21bformula <- dProbHA20k ~ TrialNumberStd + Detect0p1dBMaxEx50MaxLRScl*I(log10(UASEvents) - 0.119715577)
 m21bformula
 
 m21bData <- subjDataNoAmb[, c(ID='ID', StimID='StimID', TrialNumber='TrialNumber',
-                                  all.vars(m21bformula)), drop=FALSE] |>
+                              all.vars(m21bformula)), drop=FALSE] |>
   dplyr::filter(!is.na(TrialNumber) & !is.na(dProbHA20k))
 
-m21cformula <- dProbHA20k ~ TrialNumberStd + Detect0p5dBMaxEx50MaxLRScl + I(log10(UASEvents) - 0.16481)
+m21cformula <- dProbHA20k ~ TrialNumberStd + Detect0p5dBMaxEx50MaxLRScl + I(log10(UASEvents) - 0.119715577)
 m21cformula
+
+m21dformula <- dProbHA20k ~ TrialNumberStd + Detect0p1dBMaxEx50MaxLRScl + I(log10(UASEvents) - 0.119715577)
+m21dformula
 
 ```
 ### run model
@@ -11526,9 +11174,11 @@ geeCorStr(m21formula, data=m21Data, family=quasibinomial(link='logit'),
 geeCorStr(m21bformula, data=m21bData, family=quasibinomial(link='logit'),
           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
-geeCorStr(m21cformula, data=m21bData, family=quasibinomial(link='logit'),
+geeCorStr(m21cformula, data=m21Data, family=quasibinomial(link='logit'),
           id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
+geeCorStr(m21dformula, data=m21bData, family=quasibinomial(link='logit'),
+          id=ID, waves=TrialNumber, maxit=2e3, verbose=FALSE)
 
 ```
 
@@ -11546,7 +11196,12 @@ m21b <- glmtoolbox::glmgee(m21bformula, data=m21bData,
                           id=ID, waves=TrialNumber,
                           corstr='exchangeable')
 
-m21c <- glmtoolbox::glmgee(m21bformula, data=m21bData,
+m21c <- glmtoolbox::glmgee(m21cformula, data=m21Data,
+                          family=quasibinomial(link='logit'),
+                          id=ID, waves=TrialNumber,
+                          corstr='exchangeable')
+
+m21d <- glmtoolbox::glmgee(m21dformula, data=m21bData,
                           family=quasibinomial(link='logit'),
                           id=ID, waves=TrialNumber,
                           corstr='exchangeable')
@@ -11554,7 +11209,7 @@ m21c <- glmtoolbox::glmgee(m21bformula, data=m21bData,
 geeParams(m21, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
 geeParams(m21b, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
 geeParams(m21c, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
-
+geeParams(m21d, ci=0.95, exponentiate=FALSE, varest='bias-corrected', verbose=FALSE)
 
 ```
 
@@ -11575,17 +11230,24 @@ m21b_cv <- cv_glmgee(m21b, id_col="ID", waves_col="TrialNumber", K=cv_folds, see
           cv_aggregated_metrics()
 
 m21c_cv <- cv_glmgee(m21c, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
+                                data=na.omit(m21Data), agg_cols="StimID",
+                                return_predictions=TRUE,
+                                workers=n_cores) |>
+          cv_aggregated_metrics()
+
+m21d_cv <- cv_glmgee(m21d, id_col="ID", waves_col="TrialNumber", K=cv_folds, seed=cv_seed,
                                 data=na.omit(m21bData), agg_cols="StimID",
                                 return_predictions=TRUE,
                                 workers=n_cores) |>
           cv_aggregated_metrics()
 
-geeModelPerformance(m12, m13, m14i, m15b, m16d, m17c, m18h, m19i, m20d, m21, m21b,
-                    m21c)
+geeModelPerformance(m12, m13, m14i, m15b, m16d, m17c, m18h, m19l, m20d, m21,
+                    m21b, m21c, m21d)
 
 compare_cv_results(list(m12=m12_cv, m13=m13_cv, m14i=m14i_cv, m15b=m15b_cv,
-                        m16d=m16d_cv, m17c=m17c_cv, m18h=m18h_cv, m19i=m19i_cv,
-                        m20d=m20d_cv, m21=m21_cv, m21b=m21b_cv, m21=m21_cv))
+                        m16d=m16d_cv, m17c=m17c_cv, m18h=m18h_cv, m19l=m19l_cv,
+                        m20d=m20d_cv, m21=m21_cv, m21b=m21b_cv, m21c=m21c_cv,
+                        m21d=m21d_cv))
 
 ```
 
@@ -11593,39 +11255,39 @@ compare_cv_results(list(m12=m12_cv, m13=m13_cv, m14i=m14i_cv, m15b=m15b_cv,
 
 ```{r, fig.width=12, fig.height=4}
 
-m21b.resP <- residuals(m21b, type="pearson", plot.it=FALSE)
+m21c.resP <- residuals(m21c, type="pearson", plot.it=FALSE)
 
-used <- complete.cases(m21bData[all.vars(m21bformula)])
+used <- complete.cases(m21Data[all.vars(m21cformula)])
 
-arm::binnedplot(fitted(m21b), m21b.resP)
-arm::binnedplot(m21bData$Detect0p5dBMaxEx50MaxLRScl[used], residuals(m21b, type = "pearson"),
+arm::binnedplot(fitted(m21c), m21c.resP)
+arm::binnedplot(m21Data$Detect0p5dBMaxEx50MaxLRScl[used], residuals(m21c, type = "pearson"),
                  xlab = "Detect0p5dBMaxEx50MaxLRScl")
-arm::binnedplot(m21bData$UASEvents[used], residuals(m21b, type = "pearson"),
+arm::binnedplot(m21Data$UASEvents[used], residuals(m21c, type = "pearson"),
                  xlab = "UASEvents")
-arm::binnedplot(m21bData$TrialNumberStd[used], residuals(m21b, type = "pearson"),
+arm::binnedplot(m21Data$TrialNumberStd[used], residuals(m21c, type = "pearson"),
                  xlab = "TrialNumberStd")
 
-m21b.resM <- residuals(m21b, type="mahalanobis", plot.it=FALSE)
+m21c.resM <- residuals(m21c, type="mahalanobis", plot.it=FALSE)
 
 # plot Mahalanobis residuals with ggplot2 on a stem plot replacing the index by the corresponding participant ID
-geeCluster_stemplot(m21b,
-                    clusterVar=m21b.resM,
+geeCluster_stemplot(m21c,
+                    clusterVar=m21c.resM,
                     colour=mycolours[2], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Mahalanobis distance")
 
-m21b.Cook <- cooks.distance(m21b, plot.it=FALSE)
+m21c.Cook <- cooks.distance(m21c, plot.it=FALSE)
 
-geeCluster_stemplot(m21b, clusterVar=m21b.Cook,
+geeCluster_stemplot(m21c, clusterVar=m21c.Cook,
                     colour=mycolours[4], alpha=0.7) +
     theme(panel.grid = element_blank(), aspect.ratio=0.4,
         text=element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   labs(x="Participant ID", y="Cook's distance")
 
-glmgee_vif(m21b)
+glmgee_vif(m21c)
 
 ```
 
@@ -11633,19 +11295,19 @@ glmgee_vif(m21b)
 
 ```{r}
 
-m21bpredMeans <- avg_predictions_hybrid(m21b, newdata=na.omit(m21bData),
+m21cpredMeans <- avg_predictions_hybrid(m21c, newdata=na.omit(m21Data),
                                       by=c("StimID"),
-                                      vcov=vcov(m21b, type='bias-corrected')) |>
+                                      vcov=vcov(m21c, type='bias-corrected')) |>
   dplyr::arrange(StimID)
 
-R2means <- 1 - sum((stimDataNoAmb$dProbHA20kMean - m21bpredMeans$estimate)^2)/sum((stimDataNoAmb$dProbHA20kMean - mean(stimDataNoAmb$dProbHA20kMean))^2)
+R2means <- 1 - sum((stimDataNoAmb$dProbHA20kMean - m21cpredMeans$estimate)^2)/sum((stimDataNoAmb$dProbHA20kMean - mean(stimDataNoAmb$dProbHA20kMean))^2)
 
-eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m21bpredMeans,
+eRMSE <- epsilonRMSE(measured_data=stimDataNoAmb, predicted_data=m21cpredMeans,
                      measured_target='dProbHA20kMean', measured_ci_low='dProbHA20kMeanCI_Low',
                      measured_ci_high='dProbHA20kMeanCI_High', fitted='estimate')
 
 # using ggplot, plot the predicted fit against the responses in predictMeans
-ggplot(data=cbind(m21bpredMeans,
+ggplot(data=cbind(m21cpredMeans,
                   response=stimDataNoAmb$dProbHA20kMean,
                   responseCI_Low=stimDataNoAmb$dProbHA20kMeanCI_Low,
                   responseCI_High=stimDataNoAmb$dProbHA20kMeanCI_High)) +
@@ -11689,7 +11351,7 @@ if (saveplots){
 
 ```{r}
 
-m21b_deploy <- deploy_mean_model(m21b, centred_vars=list(Detect0p5dBMaxEx50MaxLRScl="Detect0p5dBMaxEx50MaxLR"),
+m21c_deploy <- deploy_mean_model(m21c, centred_vars=list(Detect0p5dBMaxEx50MaxLRScl="Detect0p5dBMaxEx50MaxLR"),
                                  scaling_data=subjDataNoAmb,
                                  TrialNumberStd=0, coef_simplify=T, verbose=TRUE)
 
@@ -11701,10 +11363,10 @@ m21b_deploy <- deploy_mean_model(m21b, centred_vars=list(Detect0p5dBMaxEx50MaxLR
 # save the model
 if (savedata) {
   filename = "dHiA_Det"
-  saveRDS(m21b, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
+  saveRDS(m21c, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
 
   filename = "dHiA_Det_deploy"
-  saveRDS(m21b_deploy, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
+  saveRDS(m21c_deploy, file=file.path(outDataPath, paste(filename, ".rds", sep="")))
 }
 
 ```
@@ -11715,8 +11377,8 @@ if (savedata) {
 
 dHiAnnoy_CV_res <- compare_cv_results(list(m12=m12_cv, m13=m13_cv, m14i=m14i_cv,
                                            m15b=m15b_cv, m16d=m16d_cv, m17c=m17c_cv,
-                                           m18h=m18h_cv, m21b=m21b_cv,
-                                           m19i=m19i_cv, m20d=m20d_cv))
+                                           m18h=m18h_cv, m21c=m21c_cv,
+                                           m19l=m19l_cv, m20d=m20d_cv))
 
 dHiAnnoy_CV_res
 

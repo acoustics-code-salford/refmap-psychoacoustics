@@ -3486,7 +3486,7 @@ p_sd | (p_sd_rel + theme(axis.title.y = element_blank(), axis.text.y = element_b
 
 if (saveplots){
   
-  filename <- "PtsABdAnnoyMn_ExpMod_SD_brmsOb"
+  filename <- "dAnnoyMn_ExpMod_SD_brmsOb"
 
   ggsave(filename=paste(filename, ".svg", sep=""), width=12, height=12,
          path=file.path(outFigPath, "svg"), system_fonts = list('serif'="Times New Roman"))
@@ -3843,7 +3843,8 @@ mdA13_evts_contrasts_by_env <- do.call(rbind, lapply(env_order, function(env) {
     ndraws=ndraws_pred, seed=999, rope=c(-0.2, 0.2), transform=transform_dAnnoy
   )
   cbind(AmbientEnvCore = env, res)
-}))
+})) |>
+  dplyr::mutate(AmbientEnvCore = factor(AmbientEnvCore, levels = env_order))
 mdA13_evts_contrasts_by_env$p.value.adj <- p.adjust(mdA13_evts_contrasts_by_env$p.value, method='holm')
 
 # events contrasts by type
@@ -4334,15 +4335,14 @@ if (saveplots){
 
 }
 
-
-p_evts_curve_by_env <- ggplot(mdA13_evts_curve_by_env, aes(x = UASEvents, y = estimate)) +
+p_evts_curve_by_env <- ggplot(as.data.frame(mdA13_evts_curve_by_env), aes(x = UASEvents, y = estimate)) +
   theme(panel.grid = element_blank(), text = element_text(family = "serif", size = 16),
         axis.text = element_text(family = "serif", size = 12)) +
   geom_hline(yintercept = 0, linetype = "dashed", colour = "grey50") +
   geom_pointrange(aes(ymin = conf.low, ymax = conf.high), linewidth = 1, size = 0.8) +
   geom_line(aes(x = UASEvents, y = estimate)) +
   scale_x_continuous(breaks = c(1, 2, 3)) +
-  facet_wrap(vars(AmbientEnvCore), ncol=4) +
+  facet_wrap(~ AmbientEnvCore, ncol=4) +
   labs(x = "Quantity of UAS overflight events", y = "Mean change in annoyance")
 
 p_evts_curve_by_env_brackets <- add_pairwise_brackets(
@@ -8799,7 +8799,7 @@ p_sd | (p_sd_rel + theme(axis.title.y = element_blank(), axis.text.y = element_b
 
 if (saveplots){
   
-  filename <- "PtsABdAnnoyMn_ExpLAEMod_SD_brmsOb"
+  filename <- "dAnnoyMn_ExpLAEMod_SD_brmsOb"
 
   ggsave(filename=paste(filename, ".svg", sep=""), width=12, height=12,
          path=file.path(outFigPath, "svg"), system_fonts = list('serif'="Times New Roman"))
@@ -9269,13 +9269,45 @@ if (savedata) {
 subjDataNoAmb_t150 <- subset(subjDataNoAmb, UASType=='T150')
 subjDataNoAmb_h520 <- subset(subjDataNoAmb, UASType=='H520')
 
+stimDataNoAmb_t150 <- subset(stimDataNoAmb, UASType=='T150')
+stimDataNoAmb_h520 <- subset(stimDataNoAmb, UASType=='H520')
+
+
+centre_vars = c("UASLAeqMaxLR", "UASLAEMaxLR", "UASEPNLMaxLR", "UASLAF50ExMaxLR",
+                "Age", "NoiseSensitivity")
+
+out <- standardise_list(list(subjDataNoAmb_t150, subjDataNoAmb_h520),
+                        vars = list(standardise="TrialNumber",
+                                    centre=centre_vars),#
+                        append="Scl")
+
+subjDataNoAmb_t150 <- out$data$subjDataNoAmb_t150
+subjDataNoAmb_h520 <- out$data$subjDataNoAmb_h520
+
+subjDataNoAmb_t150Scaling <- subset(out$params, df_name=='subjDataNoAmb_t150')
+subjDataNoAmb_h520Scaling <- subset(out$params, df_name=='subjDataNoAmb_h520')
+
+centre_stim_vars = setdiff(centre_vars, c("Age", "NoiseSensitivity"))
+
+out <- standardise_list(list(stimDataNoAmb_t150, stimDataNoAmb_h520),
+                        vars = centre_stim_vars,
+                        scale = FALSE)
+
+stimDataNoAmb_t150 <- out$data$stimDataNoAmb_t150
+stimDataNoAmb_h520 <- out$data$stimDataNoAmb_h520
+
+stimDataNoAmb_t150Scaling <- subset(out$params, df_name=='stimDataNoAmb_t150')
+stimDataNoAmb_h520Scaling <- subset(out$params, df_name=='stimDataNoAmb_h520')
+
 ```
 
 ### mdA31_T150 formula
 
 ```{r}
 
-mdA31_t150_pop_level <- c(mdA31_pop_level, "UASOperation*AmbientEnvCore", "UASProximity")
+mdA31_t150_pop_level <- c(mdA31_pop_level,
+                          "UASOperation*AmbientEnvCore",
+                          "UASProximity")
 
 mdA31_t150_grp_level_id <- c(mdA31_grp_level[['ID']], "UASOperation*AmbientEnvCore", "UASProximity")
 
@@ -9284,9 +9316,9 @@ mdA31_t150_grp_level <- list(ID=mdA31_t150_grp_level_id,
 
 mdA31_t150_dpar_pop_level <- c(mdA31_dpar_pop_level, "UASOperation", "UASProximity")
 
-mdA31_t150_dpar_grp_level_id = mdA31_dpar_grp_level_id
+mdA31_t150_dpar_grp_level_id <- mdA31_dpar_grp_level_id
 
-mdA31_t150_dpar_grp_level <- list(ID=mdA31_dpar_grp_level_id,
+mdA31_t150_dpar_grp_level <- list(ID=mdA31_t150_dpar_grp_level_id,
                                   StimID=c())
 
 mdA31_t150formula <- build_bf(y = "dAnnoyanceOrdBetaScl",
@@ -9296,10 +9328,11 @@ mdA31_t150formula <- build_bf(y = "dAnnoyanceOrdBetaScl",
                                                       re = mdA31_t150_dpar_grp_level)))
 
 mdA31_t150Data <- subjDataNoAmb_t150[, all.vars(mdA31_t150formula$formula), drop=FALSE]
+stopifnot(abs(mean(mdA31_t150Data$UASLAEMaxLRScl, na.rm = TRUE)) < 0.05)   # centred on T150 data
 
 ```
 
-### run model
+#### run model
 
 ```{r}
 
@@ -9337,7 +9370,7 @@ mdA31_t150PriorCheck <- brms::pp_check(mdA31_t150Priors, ndraws = 100) +
 mdA31_t150PriorCheck
 
 tic()
-mdA31_t150 <- brms::brm(mdA31_t150formula, data=mdA15Data,
+mdA31_t150 <- brms::brm(mdA31_t150formula, data=mdA31_t150Data,
                 family=ordbeta(link='logit'),
                future=TRUE, backend='cmdstanr', init=0,
                prior = priorsdA31_t150, control=list(adapt_delta=0.95),
@@ -9364,6 +9397,2129 @@ mdA31_t150$criteria$bayes_R2_conditional <- as.data.frame(brms::bayes_R2(mdA31_t
 
 ```
 
+#### summarise
+
+```{r}
+
+summary(mdA31_t150)
+
+```
+
+#### posterior check
+
+```{r}
+
+brms::pp_check(mdA31_t150, ndraws=100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA31_t150, type='dens_overlay_grouped', ndraws=100, group='AmbientEnvCore') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA31_t150, type='dens_overlay_grouped', ndraws=100, group='AmbientVariant') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA31_t150, type = "intervals", x = "UASLAEMaxLRScl",ndraws=100) +
+    theme(panel.grid = element_blank(), text = element_text(family = 'serif')) +
+    rescaleTicks(subjDataNoAmb_t150$UASLAEMaxLR, subjDataNoAmb_t150$UASLAEMaxLRScl) +
+    labs(x = expression(UAS~italic(L)[AE]~", dB"), y = "Change in annoyance")
+
+brms::pp_check(mdA31_t150, type='dens_overlay_grouped', ndraws=100, group='UASEvents') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA31_t150, type='dens_overlay_grouped', ndraws=100, group='UASStart') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA31_t150, type='dens_overlay_grouped', ndraws=100, group='UASOperation') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA31_t150, type='dens_overlay_grouped', ndraws=100, group='UASProximity') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA31_t150, type='error_scatter_avg', x='UASLAEMaxLRScl', ndraws = 100) +
+    theme(panel.grid = element_blank(), text = element_text(family = 'serif')) +
+    rescaleTicks(subjDataNoAmb_t150$UASLAEMaxLR, subjDataNoAmb_t150$UASLAEMaxLRScl) +
+    labs(x="Mean posterior predictive error", y = "UASLAEMaxLRScl")
+
+brms::pp_check(mdA31_t150, type = "stat_grouped", group = "AmbientEnvCore",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA31_t150, type = "stat_grouped", group = "AmbientVariant",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA31_t150, type = "stat_grouped", group = "UASEvents",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA31_t150, type = "stat_grouped", group = "UASStart",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+
+
+```
+
+#### diagnostics
+
+```{R, fig.width=25, fig.height=25}
+
+# collinearity check
+brms_vif(mdA31_t150)
+
+bayesplot::mcmc_pairs(brms::as_draws_matrix(mdA31_t150), pars = c("b_Ilog10UASEvents",
+                                                            "b_UASLAEMaxLRScl",
+                                                            "b_UASStartRight",
+                                                            "b_UASOperationDelivery",
+                                                            "b_UASProximityNear",
+                                                          "b_AmbientEnvCoreResidential",
+                                                          "b_AmbientEnvCoreStreetsidesquare",
+                                                          "b_AmbientEnvCoreHighway",
+                                                          "b_AmbientVariantParkHigh",
+                                                          "b_AmbientVariantHighwayLow"),
+                               off_diag_args=list(alpha=0.3, size=0.5))
+
+
+```
+
+### mdA32_T150 formula
+
+```{r}
+
+mdA32_t150_pop_level <- prune_terms(mdA31_t150_pop_level, "UASProximity",
+                               sanitize_fn = sanitize_var_brms)
+
+mdA32_t150_grp_level_id <- prune_terms(mdA31_t150_grp_level_id, "UASProximity",
+                               sanitize_fn = sanitize_var_brms)
+
+mdA32_t150_grp_level <- list(ID=mdA32_t150_grp_level_id,
+                             StimID=c())
+
+mdA32_t150_dpar_pop_level <- prune_terms(mdA31_t150_dpar_pop_level, "UASProximity",
+                               sanitize_fn = sanitize_var_brms)
+
+mdA32_t150_dpar_grp_level_id <- mdA31_t150_dpar_grp_level_id
+
+mdA32_t150_dpar_grp_level <- list(ID=mdA32_t150_dpar_grp_level_id,
+                                  StimID=c())
+
+mdA32_t150formula <- build_bf(y = "dAnnoyanceOrdBetaScl",
+                              fixed = mdA32_t150_pop_level,
+                              re = mdA32_t150_grp_level,
+                              dpars = list(phi = list(fixed=mdA32_t150_dpar_pop_level,
+                                                      re = mdA32_t150_dpar_grp_level)))
+
+```
+
+#### run model
+
+```{r}
+
+priorsdA32_t150 <- c(
+  # mean model
+  brms::set_prior("normal(0, 0.5)", class = "b", dpar = "mu"),
+  derive_coef_priors(mdA32_t150formula, mdA31_t150Data, ordbeta(link = "logit"),
+                     mdA32_t150_pop_level, tier_priors_dA1, main_effects),
+  brms::set_prior("normal(0, 1)", class = "sd", lb = 0, dpar = "mu"),
+  brms::set_prior("normal(0, 1)", class = "Intercept", dpar = "mu"),
+  # scale model
+  # brms::set_prior(sprintf("lognormal(%.2f, 1)", phi_center), class = "phi"),
+  brms::set_prior("normal(0, 1)", class = "Intercept", dpar = "phi"),
+  brms::set_prior("normal(0, 1)", class = "b", dpar = "phi"),
+  brms::set_prior("normal(0, 1)", class = "sd", lb = 0, dpar = "phi"),
+  # cutpoints model
+  brms::set_prior(sprintf("normal(%.2f, 1)", kappa_center), class = "kappa"),
+  brms::set_prior(sprintf("normal(%.2f, 1.5)", xi_center), class = "xi")
+)
+
+
+tic()
+mdA32_t150Priors <- brms::brm(mdA32_t150formula,
+                 data=mdA31_t150Data,
+                 family=ordbeta(link='logit'),
+                 future=TRUE, backend='cmdstanr', init=0,
+                 prior=priorsdA32_t150, control=list(adapt_delta=0.95),
+                 sample_prior='only', seed=808,
+                 chains=chains, iter=2000, warmup=1000)
+toc()
+
+mdA32_t150PriorCheck <- brms::pp_check(mdA32_t150Priors, ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Mean change in annoyance")
+mdA32_t150PriorCheck
+
+tic()
+mdA32_t150 <- brms::brm(mdA32_t150formula, data=mdA31_t150Data,
+                family=ordbeta(link='logit'),
+               future=TRUE, backend='cmdstanr', init=0,
+               prior = priorsdA32_t150, control=list(adapt_delta=0.95),
+               threads = threading(threads = 3, static = TRUE),  # check threads*chains = n_cores
+               seed=808, chains=chains, iter=2000, warmup=1000)
+toc()
+
+future::plan(future::multisession, workers = 6)
+
+tic()
+mdA32_t150 <- brms::add_criterion(mdA32_t150, criterion=c('loo', 'loo_R2'),
+                          cores=n_cores,
+                          reloo=reloo_flag,
+                          overwrite=TRUE,
+                          chains=2, iter=1500, warmup=750,  # check workers*chains = n_cores
+                          backend='cmdstanr',
+                          future_args=list(future.seed=TRUE))
+toc()
+
+mdA32_t150$criteria$loo_R2_summary <- as.data.frame(brms::loo_R2(mdA32_t150))
+mdA32_t150$criteria$bayes_R2_marginal <- as.data.frame(brms::bayes_R2(mdA32_t150, re_formula=NA))
+mdA32_t150$criteria$bayes_R2_conditional <- as.data.frame(brms::bayes_R2(mdA32_t150, re_formula=NULL))
+
+
+```
+
+#### summarise
+
+```{r}
+
+summary(mdA32_t150)
+
+```
+
+#### posterior check
+
+```{r}
+
+brms::pp_check(mdA32_t150, ndraws=100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA32_t150, type='dens_overlay_grouped', ndraws=100, group='AmbientEnvCore') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA32_t150, type='dens_overlay_grouped', ndraws=100, group='AmbientVariant') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA32_t150, type = "intervals", x = "UASLAEMaxLRScl",ndraws=100) +
+    theme(panel.grid = element_blank(), text = element_text(family = 'serif')) +
+    rescaleTicks(subjDataNoAmb_t150$UASLAEMaxLR, subjDataNoAmb_t150$UASLAEMaxLRScl) +
+    labs(x = expression(UAS~italic(L)[AE]~", dB"), y = "Change in annoyance")
+
+brms::pp_check(mdA32_t150, type='dens_overlay_grouped', ndraws=100, group='UASEvents') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA32_t150, type='dens_overlay_grouped', ndraws=100, group='UASStart') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA32_t150, type='dens_overlay_grouped', ndraws=100, group='UASOperation') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA32_t150, type='error_scatter_avg', x='UASLAEMaxLRScl', ndraws = 100) +
+    theme(panel.grid = element_blank(), text = element_text(family = 'serif')) +
+    rescaleTicks(subjDataNoAmb_t150$UASLAEMaxLR, subjDataNoAmb_t150$UASLAEMaxLRScl) +
+    labs(x="Mean posterior predictive error", y = "UASLAEMaxLRScl")
+
+brms::pp_check(mdA32_t150, type = "stat_grouped", group = "AmbientEnvCore",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA32_t150, type = "stat_grouped", group = "AmbientVariant",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA32_t150, type = "stat_grouped", group = "UASEvents",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA32_t150, type = "stat_grouped", group = "UASStart",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+
+
+```
+
+#### diagnostics
+
+```{R, fig.width=25, fig.height=25}
+
+# collinearity check
+brms_vif(mdA32_t150)
+
+bayesplot::mcmc_pairs(brms::as_draws_matrix(mdA32_t150), pars = c("b_Ilog10UASEvents",
+                                                            "b_UASLAEMaxLRScl",
+                                                            "b_UASStartRight",
+                                                            "b_UASOperationDelivery",
+                                                          "b_AmbientEnvCoreResidential",
+                                                          "b_AmbientEnvCoreStreetsidesquare",
+                                                          "b_AmbientEnvCoreHighway",
+                                                          "b_AmbientVariantParkHigh",
+                                                          "b_AmbientVariantHighwayLow"),
+                               off_diag_args=list(alpha=0.3, size=0.5))
+
+
+```
+
+#### visualise posterior draws for population level effects
+
+```{R}
+
+mdA32_t150_bCI_range <- bayestestR::hdi(mdA32_t150, ci = c(0.5, 0.89, 0.95)) |> build_coef_groups(role_lookup)
+
+p_mdA32_t150_bCI_wsf   <- make_group_plot(mdA32_t150_bCI_range, "Within-subjects factors",
+                                    "Within-subjects factors",
+                                    fill_palette = mycolours)
+p_mdA32_t150_bCI_wsf
+
+p_mdA32_t150_bCI_wsc   <- make_group_plot(mdA32_t150_bCI_range, "Within-subjects covariates",
+                                    "Within-subjects covariates",
+                                    fill_palette = mycolours)
+p_mdA32_t150_bCI_wsc
+
+p_mdA32_t150_bCI_wscfi <- make_group_plot(mdA32_t150_bCI_range,
+                                    "Within-subjects covariate-factor interactions",
+                                    "Within-subjects covariate-factor interactions",
+                                    fill_palette = mycolours)
+p_mdA32_t150_bCI_wscfi
+
+p_mdA32_t150_bCI_bsf   <- make_group_plot(mdA32_t150_bCI_range, "Between-subjects factors",
+                                    "Between-subjects factors",
+                                    fill_palette = mycolours)
+p_mdA32_t150_bCI_bsf
+
+p_mdA32_t150_bCI_bsc   <- make_group_plot(mdA32_t150_bCI_range, "Between-subjects covariates",
+                                    "Between-subjects covariates",
+                                    fill_palette = mycolours)
+p_mdA32_t150_bCI_bsc
+
+```
+
+### mdA33_T150 formula
+
+```{r}
+
+mdA33_t150_pop_level <- prune_terms(mdA32_t150_pop_level,
+                                    "UASLAEMaxLRScl:AmbientVariant",
+                               sanitize_fn = sanitize_var_brms)
+
+mdA33_t150_grp_level_id <- mdA32_t150_grp_level_id
+
+mdA33_t150_grp_level <- list(ID=mdA33_t150_grp_level_id,
+                             StimID=c())
+
+mdA33_t150_dpar_pop_level <- mdA32_t150_dpar_pop_level
+
+mdA33_t150_dpar_grp_level_id <- mdA32_t150_dpar_grp_level_id
+
+mdA33_t150_dpar_grp_level <- list(ID=mdA33_t150_dpar_grp_level_id,
+                                  StimID=c())
+
+mdA33_t150formula <- build_bf(y = "dAnnoyanceOrdBetaScl",
+                              fixed = mdA33_t150_pop_level,
+                              re = mdA33_t150_grp_level,
+                              dpars = list(phi = list(fixed=mdA33_t150_dpar_pop_level,
+                                                      re = mdA33_t150_dpar_grp_level)))
+
+```
+
+#### run model
+
+```{r}
+
+priorsdA33_t150 <- c(
+  # mean model
+  brms::set_prior("normal(0, 0.5)", class = "b", dpar = "mu"),
+  derive_coef_priors(mdA33_t150formula, mdA31_t150Data, ordbeta(link = "logit"),
+                     mdA33_t150_pop_level, tier_priors_dA1, main_effects),
+  brms::set_prior("normal(0, 1)", class = "sd", lb = 0, dpar = "mu"),
+  brms::set_prior("normal(0, 1)", class = "Intercept", dpar = "mu"),
+  # scale model
+  # brms::set_prior(sprintf("lognormal(%.2f, 1)", phi_center), class = "phi"),
+  brms::set_prior("normal(0, 1)", class = "Intercept", dpar = "phi"),
+  brms::set_prior("normal(0, 1)", class = "b", dpar = "phi"),
+  brms::set_prior("normal(0, 1)", class = "sd", lb = 0, dpar = "phi"),
+  # cutpoints model
+  brms::set_prior(sprintf("normal(%.2f, 1)", kappa_center), class = "kappa"),
+  brms::set_prior(sprintf("normal(%.2f, 1.5)", xi_center), class = "xi")
+)
+
+
+tic()
+mdA33_t150Priors <- brms::brm(mdA33_t150formula,
+                 data=mdA31_t150Data,
+                 family=ordbeta(link='logit'),
+                 future=TRUE, backend='cmdstanr', init=0,
+                 prior=priorsdA33_t150, control=list(adapt_delta=0.95),
+                 sample_prior='only', seed=808,
+                 chains=chains, iter=2000, warmup=1000)
+toc()
+
+mdA33_t150PriorCheck <- brms::pp_check(mdA33_t150Priors, ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Mean change in annoyance")
+mdA33_t150PriorCheck
+
+tic()
+mdA33_t150 <- brms::brm(mdA33_t150formula, data=mdA31_t150Data,
+                family=ordbeta(link='logit'),
+               future=TRUE, backend='cmdstanr', init=0,
+               prior = priorsdA33_t150, control=list(adapt_delta=0.95),
+               threads = threading(threads = 3, static = TRUE),  # check threads*chains = n_cores
+               seed=808, chains=chains, iter=2000, warmup=1000)
+toc()
+
+future::plan(future::multisession, workers = 6)
+
+tic()
+mdA33_t150 <- brms::add_criterion(mdA33_t150, criterion=c('loo', 'loo_R2'),
+                          cores=n_cores,
+                          reloo=reloo_flag,
+                          overwrite=TRUE,
+                          chains=2, iter=1500, warmup=750,  # check workers*chains = n_cores
+                          backend='cmdstanr',
+                          future_args=list(future.seed=TRUE))
+toc()
+
+mdA33_t150$criteria$loo_R2_summary <- as.data.frame(brms::loo_R2(mdA33_t150))
+mdA33_t150$criteria$bayes_R2_marginal <- as.data.frame(brms::bayes_R2(mdA33_t150, re_formula=NA))
+mdA33_t150$criteria$bayes_R2_conditional <- as.data.frame(brms::bayes_R2(mdA33_t150, re_formula=NULL))
+
+
+```
+
+#### summarise
+
+```{r}
+
+summary(mdA33_t150)
+
+```
+
+#### posterior check
+
+```{r}
+
+brms::pp_check(mdA33_t150, ndraws=100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA33_t150, type='dens_overlay_grouped', ndraws=100, group='AmbientEnvCore') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA33_t150, type='dens_overlay_grouped', ndraws=100, group='AmbientVariant') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA33_t150, type = "intervals", x = "UASLAEMaxLRScl",ndraws=100) +
+    theme(panel.grid = element_blank(), text = element_text(family = 'serif')) +
+    rescaleTicks(subjDataNoAmb_t150$UASLAEMaxLR, subjDataNoAmb_t150$UASLAEMaxLRScl) +
+    labs(x = expression(UAS~italic(L)[AE]~", dB"), y = "Change in annoyance")
+
+brms::pp_check(mdA33_t150, type='dens_overlay_grouped', ndraws=100, group='UASEvents') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA33_t150, type='dens_overlay_grouped', ndraws=100, group='UASStart') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA33_t150, type='dens_overlay_grouped', ndraws=100, group='UASOperation') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA33_t150, type='error_scatter_avg', x='UASLAEMaxLRScl', ndraws = 100) +
+    theme(panel.grid = element_blank(), text = element_text(family = 'serif')) +
+    rescaleTicks(subjDataNoAmb_t150$UASLAEMaxLR, subjDataNoAmb_t150$UASLAEMaxLRScl) +
+    labs(x="Mean posterior predictive error", y = "UASLAEMaxLRScl")
+
+brms::pp_check(mdA33_t150, type = "stat_grouped", group = "AmbientEnvCore",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA33_t150, type = "stat_grouped", group = "AmbientVariant",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA33_t150, type = "stat_grouped", group = "UASEvents",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA33_t150, type = "stat_grouped", group = "UASStart",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+
+
+```
+
+#### diagnostics
+
+```{R, fig.width=25, fig.height=25}
+
+# collinearity check
+brms_vif(mdA33_t150)
+
+bayesplot::mcmc_pairs(brms::as_draws_matrix(mdA33_t150), pars = c("b_Ilog10UASEvents",
+                                                            "b_UASLAEMaxLRScl",
+                                                            "b_UASStartRight",
+                                                            "b_UASOperationDelivery",
+                                                          "b_AmbientEnvCoreResidential",
+                                                          "b_AmbientEnvCoreStreetsidesquare",
+                                                          "b_AmbientEnvCoreHighway",
+                                                          "b_AmbientVariantParkHigh",
+                                                          "b_AmbientVariantHighwayLow"),
+                               off_diag_args=list(alpha=0.3, size=0.5))
+
+
+```
+
+#### visualise posterior draws for population level effects
+
+```{R}
+
+mdA33_t150_bCI_range <- bayestestR::hdi(mdA33_t150, ci = c(0.5, 0.89, 0.95)) |> build_coef_groups(role_lookup)
+
+p_mdA33_t150_bCI_wsf   <- make_group_plot(mdA33_t150_bCI_range, "Within-subjects factors",
+                                    "Within-subjects factors",
+                                    fill_palette = mycolours)
+p_mdA33_t150_bCI_wsf
+
+p_mdA33_t150_bCI_wsc   <- make_group_plot(mdA33_t150_bCI_range, "Within-subjects covariates",
+                                    "Within-subjects covariates",
+                                    fill_palette = mycolours)
+p_mdA33_t150_bCI_wsc
+
+p_mdA33_t150_bCI_wscfi <- make_group_plot(mdA33_t150_bCI_range,
+                                    "Within-subjects covariate-factor interactions",
+                                    "Within-subjects covariate-factor interactions",
+                                    fill_palette = mycolours)
+p_mdA33_t150_bCI_wscfi
+
+p_mdA33_t150_bCI_bsf   <- make_group_plot(mdA33_t150_bCI_range, "Between-subjects factors",
+                                    "Between-subjects factors",
+                                    fill_palette = mycolours)
+p_mdA33_t150_bCI_bsf
+
+p_mdA33_t150_bCI_bsc   <- make_group_plot(mdA33_t150_bCI_range, "Between-subjects covariates",
+                                    "Between-subjects covariates",
+                                    fill_palette = mycolours)
+p_mdA33_t150_bCI_bsc
+
+
+(p_mdA33_t150_bCI_wsf | p_mdA33_t150_bCI_wsc) / (p_mdA33_t150_bCI_wscfi | p_mdA33_t150_bCI_bsf | p_mdA33_t150_bCI_bsc)
+
+```
+
+#### visualise posterior distributions of group level effects
+
+```{r}
+
+mdA33_t150_sd_draws <- as.data.frame(mdA33_t150) |>
+    dplyr::select(starts_with("sd_")) |>
+    tidyr::pivot_longer(cols = everything(), names_to = "Parameter", values_to = "Value") |>
+    dplyr::mutate(Parameter = gsub("sd_", "", Parameter)) |>  # Clean up label names
+    dplyr::group_by(Parameter) |>
+    dplyr::mutate(RelValue = Value / stats::median(Value)) |>
+    dplyr::ungroup()
+
+# 2. Plot using ridges with a shared x-axis and normalized curve heights
+p_sd <- ggplot(mdA33_t150_sd_draws, aes(x = Value, y = Parameter, fill = Parameter)) +
+     theme(legend.position = "none",
+            panel.grid.major.y = element_blank(),
+            text = element_text(family = "serif", size=16)) +
+    # stat_density_ridges normalizes the peak height of each curve individually
+    ggridges::stat_density_ridges(aes(height = after_stat(density)), 
+                        geom = "density_ridges", 
+                        alpha = 1, 
+                        scale = 1.1) + # Controls how much curves can overlap vertically
+    # Adds the 50%, 89% and 95% credible intervals right beneath each curve
+    tidybayes::stat_pointinterval(aes(y = as.numeric(as.factor(Parameter)) - 0.1), 
+                       .width = c(0.5, 0.89, 0.95),
+                                size=1, linewidth=0.5) +
+    # scale_fill_manual(values = mycolours) +
+    labs(x = "Estimated variation (sd scale)",
+         y = "Group parameter")
+
+p_sd_rel <- ggplot(mdA33_t150_sd_draws, aes(x = RelValue, y = Parameter, fill = Parameter)) +
+  theme(legend.position = "none", panel.grid.major.y = element_blank(),
+        text = element_text(family = "serif", size = 16)) +
+  geom_vline(xintercept = 1, linetype = "dashed", colour = "grey50") +
+  ggridges::stat_density_ridges(aes(height = after_stat(density)),
+                                 geom = "density_ridges",
+                                alpha = 1, scale = 0.9) +
+  tidybayes::stat_pointinterval(aes(y = as.numeric(as.factor(Parameter)) - 0.1),
+                                 .width = c(0.5, 0.89, 0.95),
+                                size=1, linewidth=0.5) +
+  # scale_fill_manual(values = mycolours) +
+  labs(x = "Median-normalised\n(relative estimation uncertainty)",
+       y = "Group parameter")
+
+p_sd | (p_sd_rel + theme(axis.title.y = element_blank(), axis.text.y = element_blank()))
+
+```
+
+### mdA34_T150 formula
+
+```{r}
+
+mdA34_t150_pop_level <- prune_terms(mdA33_t150_pop_level,
+                                    "UASOperation:AmbientEnvCore",
+                               sanitize_fn = sanitize_var_brms)
+
+mdA34_t150_grp_level_id <- prune_terms(mdA33_t150_grp_level_id,
+                                       "UASOperation:AmbientEnvCore",
+                               sanitize_fn = sanitize_var_brms)
+
+mdA34_t150_grp_level <- list(ID=mdA34_t150_grp_level_id,
+                             StimID=c())
+
+mdA34_t150_dpar_pop_level <- mdA33_t150_dpar_pop_level
+
+mdA34_t150_dpar_grp_level_id <- mdA33_t150_dpar_grp_level_id
+
+mdA34_t150_dpar_grp_level <- list(ID=mdA34_t150_dpar_grp_level_id,
+                                  StimID=c())
+
+mdA34_t150formula <- build_bf(y = "dAnnoyanceOrdBetaScl",
+                              fixed = mdA34_t150_pop_level,
+                              re = mdA34_t150_grp_level,
+                              dpars = list(phi = list(fixed=mdA34_t150_dpar_pop_level,
+                                                      re = mdA34_t150_dpar_grp_level)))
+
+```
+
+#### run model
+
+```{r}
+
+priorsdA34_t150 <- c(
+  # mean model
+  brms::set_prior("normal(0, 0.5)", class = "b", dpar = "mu"),
+  derive_coef_priors(mdA34_t150formula, mdA31_t150Data, ordbeta(link = "logit"),
+                     mdA34_t150_pop_level, tier_priors_dA1, main_effects),
+  brms::set_prior("normal(0, 1)", class = "sd", lb = 0, dpar = "mu"),
+  brms::set_prior("normal(0, 1)", class = "Intercept", dpar = "mu"),
+  # scale model
+  # brms::set_prior(sprintf("lognormal(%.2f, 1)", phi_center), class = "phi"),
+  brms::set_prior("normal(0, 1)", class = "Intercept", dpar = "phi"),
+  brms::set_prior("normal(0, 1)", class = "b", dpar = "phi"),
+  brms::set_prior("normal(0, 1)", class = "sd", lb = 0, dpar = "phi"),
+  # cutpoints model
+  brms::set_prior(sprintf("normal(%.2f, 1)", kappa_center), class = "kappa"),
+  brms::set_prior(sprintf("normal(%.2f, 1.5)", xi_center), class = "xi")
+)
+
+
+tic()
+mdA34_t150Priors <- brms::brm(mdA34_t150formula,
+                 data=mdA31_t150Data,
+                 family=ordbeta(link='logit'),
+                 future=TRUE, backend='cmdstanr', init=0,
+                 prior=priorsdA34_t150, control=list(adapt_delta=0.95),
+                 sample_prior='only', seed=808,
+                 chains=chains, iter=2000, warmup=1000)
+toc()
+
+mdA34_t150PriorCheck <- brms::pp_check(mdA34_t150Priors, ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Mean change in annoyance")
+mdA34_t150PriorCheck
+
+tic()
+mdA34_t150 <- brms::brm(mdA34_t150formula, data=mdA31_t150Data,
+                family=ordbeta(link='logit'),
+               future=TRUE, backend='cmdstanr', init=0,
+               prior = priorsdA34_t150, control=list(adapt_delta=0.95),
+               threads = threading(threads = 3, static = TRUE),  # check threads*chains = n_cores
+               seed=808, chains=chains, iter=2000, warmup=1000)
+toc()
+
+future::plan(future::multisession, workers = 6)
+
+tic()
+mdA34_t150 <- brms::add_criterion(mdA34_t150, criterion=c('loo', 'loo_R2'),
+                          cores=n_cores,
+                          reloo=reloo_flag,
+                          overwrite=TRUE,
+                          chains=2, iter=1500, warmup=750,  # check workers*chains = n_cores
+                          backend='cmdstanr',
+                          future_args=list(future.seed=TRUE))
+toc()
+
+mdA34_t150$criteria$loo_R2_summary <- as.data.frame(brms::loo_R2(mdA34_t150))
+mdA34_t150$criteria$bayes_R2_marginal <- as.data.frame(brms::bayes_R2(mdA34_t150, re_formula=NA))
+mdA34_t150$criteria$bayes_R2_conditional <- as.data.frame(brms::bayes_R2(mdA34_t150, re_formula=NULL))
+
+
+```
+
+#### summarise
+
+```{r}
+
+summary(mdA34_t150)
+
+```
+
+#### posterior check
+
+```{r}
+
+brms::pp_check(mdA34_t150, ndraws=100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA34_t150, type='dens_overlay_grouped', ndraws=100, group='AmbientEnvCore') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA34_t150, type='dens_overlay_grouped', ndraws=100, group='AmbientVariant') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA34_t150, type = "intervals", x = "UASLAEMaxLRScl",ndraws=100) +
+    theme(panel.grid = element_blank(), text = element_text(family = 'serif')) +
+    rescaleTicks(subjDataNoAmb_t150$UASLAEMaxLR, subjDataNoAmb_t150$UASLAEMaxLRScl) +
+    labs(x = expression(UAS~italic(L)[AE]~", dB"), y = "Change in annoyance")
+
+brms::pp_check(mdA34_t150, type='dens_overlay_grouped', ndraws=100, group='UASEvents') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA34_t150, type='dens_overlay_grouped', ndraws=100, group='UASStart') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA34_t150, type='dens_overlay_grouped', ndraws=100, group='UASOperation') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA34_t150, type='error_scatter_avg', x='UASLAEMaxLRScl', ndraws = 100) +
+    theme(panel.grid = element_blank(), text = element_text(family = 'serif')) +
+    rescaleTicks(subjDataNoAmb_t150$UASLAEMaxLR, subjDataNoAmb_t150$UASLAEMaxLRScl) +
+    labs(x="Mean posterior predictive error", y = "UASLAEMaxLRScl")
+
+brms::pp_check(mdA34_t150, type = "stat_grouped", group = "AmbientEnvCore",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA34_t150, type = "stat_grouped", group = "AmbientVariant",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA34_t150, type = "stat_grouped", group = "UASEvents",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA34_t150, type = "stat_grouped", group = "UASStart",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+
+
+```
+
+#### diagnostics
+
+```{R, fig.width=25, fig.height=25}
+
+# collinearity check
+brms_vif(mdA34_t150)
+
+bayesplot::mcmc_pairs(brms::as_draws_matrix(mdA34_t150), pars = c("b_Ilog10UASEvents",
+                                                            "b_UASLAEMaxLRScl",
+                                                            "b_UASStartRight",
+                                                            "b_UASOperationDelivery",
+                                                          "b_AmbientEnvCoreResidential",
+                                                          "b_AmbientEnvCoreStreetsidesquare",
+                                                          "b_AmbientEnvCoreHighway",
+                                                          "b_AmbientVariantParkHigh",
+                                                          "b_AmbientVariantHighwayLow"),
+                               off_diag_args=list(alpha=0.3, size=0.5))
+
+
+```
+
+#### compare
+
+```{r}
+
+loo::loo(mdA34_t150)
+
+# make a table of the bayes_R2 values and quantiles for each model
+get_Br2_table(mdA31_t150, mdA32_t150, mdA33_t150, mdA34_t150)
+
+loo::loo_compare(mdA31_t150, mdA32_t150, mdA33_t150, mdA34_t150,
+                 criterion='loo')
+
+```
+
+#### visualise posterior draws for population level effects
+
+```{R}
+
+mdA34_t150_bCI_range <- bayestestR::hdi(mdA34_t150, ci = c(0.5, 0.89, 0.95)) |> build_coef_groups(role_lookup)
+
+p_mdA34_t150_bCI_wsf   <- make_group_plot(mdA34_t150_bCI_range, "Within-subjects factors",
+                                    "Within-subjects factors",
+                                    fill_palette = mycolours)
+p_mdA34_t150_bCI_wsf
+
+p_mdA34_t150_bCI_wsc   <- make_group_plot(mdA34_t150_bCI_range, "Within-subjects covariates",
+                                    "Within-subjects covariates",
+                                    fill_palette = mycolours)
+p_mdA34_t150_bCI_wsc
+
+p_mdA34_t150_bCI_wscfi <- make_group_plot(mdA34_t150_bCI_range,
+                                    "Within-subjects covariate-factor interactions",
+                                    "Within-subjects covariate-factor interactions",
+                                    fill_palette = mycolours)
+p_mdA34_t150_bCI_wscfi
+
+p_mdA34_t150_bCI_bsf   <- make_group_plot(mdA34_t150_bCI_range, "Between-subjects factors",
+                                    "Between-subjects factors",
+                                    fill_palette = mycolours)
+p_mdA34_t150_bCI_bsf
+
+p_mdA34_t150_bCI_bsc   <- make_group_plot(mdA34_t150_bCI_range, "Between-subjects covariates",
+                                    "Between-subjects covariates",
+                                    fill_palette = mycolours)
+p_mdA34_t150_bCI_bsc
+
+
+(p_mdA34_t150_bCI_wsf | p_mdA34_t150_bCI_wsc) / (p_mdA34_t150_bCI_wscfi | p_mdA34_t150_bCI_bsf | p_mdA34_t150_bCI_bsc)
+
+
+```
+
+#### visualise posterior distributions of group level effects
+
+```{r}
+
+mdA34_t150_sd_draws <- as.data.frame(mdA34_t150) |>
+    dplyr::select(starts_with("sd_")) |>
+    tidyr::pivot_longer(cols = everything(), names_to = "Parameter", values_to = "Value") |>
+    dplyr::mutate(Parameter = gsub("sd_", "", Parameter)) |>  # Clean up label names
+    dplyr::group_by(Parameter) |>
+    dplyr::mutate(RelValue = Value / stats::median(Value)) |>
+    dplyr::ungroup()
+
+# 2. Plot using ridges with a shared x-axis and normalized curve heights
+p_sd <- ggplot(mdA34_t150_sd_draws, aes(x = Value, y = Parameter, fill = Parameter)) +
+     theme(legend.position = "none",
+            panel.grid.major.y = element_blank(),
+            text = element_text(family = "serif", size=16)) +
+    # stat_density_ridges normalizes the peak height of each curve individually
+    ggridges::stat_density_ridges(aes(height = after_stat(density)), 
+                        geom = "density_ridges", 
+                        alpha = 1, 
+                        scale = 1.1) + # Controls how much curves can overlap vertically
+    # Adds the 50%, 89% and 95% credible intervals right beneath each curve
+    tidybayes::stat_pointinterval(aes(y = as.numeric(as.factor(Parameter)) - 0.1), 
+                       .width = c(0.5, 0.89, 0.95),
+                                size=1, linewidth=0.5) +
+    # scale_fill_manual(values = mycolours) +
+    labs(x = "Estimated variation (sd scale)",
+         y = "Group parameter")
+
+p_sd_rel <- ggplot(mdA34_t150_sd_draws, aes(x = RelValue, y = Parameter, fill = Parameter)) +
+  theme(legend.position = "none", panel.grid.major.y = element_blank(),
+        text = element_text(family = "serif", size = 16)) +
+  geom_vline(xintercept = 1, linetype = "dashed", colour = "grey50") +
+  ggridges::stat_density_ridges(aes(height = after_stat(density)),
+                                 geom = "density_ridges",
+                                alpha = 1, scale = 0.9) +
+  tidybayes::stat_pointinterval(aes(y = as.numeric(as.factor(Parameter)) - 0.1),
+                                 .width = c(0.5, 0.89, 0.95),
+                                size=1, linewidth=0.5) +
+  # scale_fill_manual(values = mycolours) +
+  labs(x = "Median-normalised\n(relative estimation uncertainty)",
+       y = "Group parameter")
+
+p_sd | (p_sd_rel + theme(axis.title.y = element_blank(), axis.text.y = element_blank()))
+
+```
+
+
+### mdA35_T150 formula
+
+```{r}
+
+mdA35_t150_pop_level <- c(mdA34_t150_pop_level,
+                           "I(log10(UASEvents)):AmbientEnvCore")
+
+mdA35_t150_grp_level_id <- mdA34_t150_grp_level_id
+
+mdA35_t150_grp_level <- list(ID=mdA35_t150_grp_level_id,
+                             StimID=c())
+
+mdA35_t150_dpar_pop_level <- mdA34_t150_dpar_pop_level
+
+mdA35_t150_dpar_grp_level_id <- mdA34_t150_dpar_grp_level_id
+
+mdA35_t150_dpar_grp_level <- list(ID=mdA35_t150_dpar_grp_level_id,
+                                  StimID=c())
+
+mdA35_t150formula <- build_bf(y = "dAnnoyanceOrdBetaScl",
+                              fixed = mdA35_t150_pop_level,
+                              re = mdA35_t150_grp_level,
+                              dpars = list(phi = list(fixed=mdA35_t150_dpar_pop_level,
+                                                      re = mdA35_t150_dpar_grp_level)))
+
+```
+
+#### run model
+
+```{r}
+
+priorsdA35_t150 <- c(
+  # mean model
+  brms::set_prior("normal(0, 0.5)", class = "b", dpar = "mu"),
+  derive_coef_priors(mdA35_t150formula, mdA31_t150Data, ordbeta(link = "logit"),
+                     mdA35_t150_pop_level, tier_priors_dA1, main_effects),
+  brms::set_prior("normal(0, 1)", class = "sd", lb = 0, dpar = "mu"),
+  brms::set_prior("normal(0, 1)", class = "Intercept", dpar = "mu"),
+  # scale model
+  # brms::set_prior(sprintf("lognormal(%.2f, 1)", phi_center), class = "phi"),
+  brms::set_prior("normal(0, 1)", class = "Intercept", dpar = "phi"),
+  brms::set_prior("normal(0, 1)", class = "b", dpar = "phi"),
+  brms::set_prior("normal(0, 1)", class = "sd", lb = 0, dpar = "phi"),
+  # cutpoints model
+  brms::set_prior(sprintf("normal(%.2f, 1)", kappa_center), class = "kappa"),
+  brms::set_prior(sprintf("normal(%.2f, 1.5)", xi_center), class = "xi")
+)
+
+
+tic()
+mdA35_t150Priors <- brms::brm(mdA35_t150formula,
+                 data=mdA31_t150Data,
+                 family=ordbeta(link='logit'),
+                 future=TRUE, backend='cmdstanr', init=0,
+                 prior=priorsdA35_t150, control=list(adapt_delta=0.95),
+                 sample_prior='only', seed=808,
+                 chains=chains, iter=2000, warmup=1000)
+toc()
+
+mdA35_t150PriorCheck <- brms::pp_check(mdA35_t150Priors, ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Mean change in annoyance")
+mdA35_t150PriorCheck
+
+tic()
+mdA35_t150 <- brms::brm(mdA35_t150formula, data=mdA31_t150Data,
+                family=ordbeta(link='logit'),
+               future=TRUE, backend='cmdstanr', init=0,
+               prior = priorsdA35_t150, control=list(adapt_delta=0.95),
+               threads = threading(threads = 3, static = TRUE),  # check threads*chains = n_cores
+               seed=808, chains=chains, iter=2000, warmup=1000)
+toc()
+
+future::plan(future::multisession, workers = 6)
+
+tic()
+mdA35_t150 <- brms::add_criterion(mdA35_t150, criterion=c('loo', 'loo_R2'),
+                          cores=n_cores,
+                          reloo=reloo_flag,
+                          overwrite=TRUE,
+                          chains=2, iter=1500, warmup=750,  # check workers*chains = n_cores
+                          backend='cmdstanr',
+                          future_args=list(future.seed=TRUE))
+toc()
+
+mdA35_t150$criteria$loo_R2_summary <- as.data.frame(brms::loo_R2(mdA35_t150))
+mdA35_t150$criteria$bayes_R2_marginal <- as.data.frame(brms::bayes_R2(mdA35_t150, re_formula=NA))
+mdA35_t150$criteria$bayes_R2_conditional <- as.data.frame(brms::bayes_R2(mdA35_t150, re_formula=NULL))
+
+
+```
+
+#### summarise
+
+```{r}
+
+summary(mdA35_t150)
+
+```
+
+#### posterior check
+
+```{r}
+
+brms::pp_check(mdA35_t150, ndraws=100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA35_t150, type='dens_overlay_grouped', ndraws=100, group='AmbientEnvCore') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA35_t150, type='dens_overlay_grouped', ndraws=100, group='AmbientVariant') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA35_t150, type = "intervals", x = "UASLAEMaxLRScl",ndraws=100) +
+    theme(panel.grid = element_blank(), text = element_text(family = 'serif')) +
+    rescaleTicks(subjDataNoAmb_t150$UASLAEMaxLR, subjDataNoAmb_t150$UASLAEMaxLRScl) +
+    labs(x = expression(UAS~italic(L)[AE]~", dB"), y = "Change in annoyance")
+
+brms::pp_check(mdA35_t150, type='dens_overlay_grouped', ndraws=100, group='UASEvents') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA35_t150, type='dens_overlay_grouped', ndraws=100, group='UASStart') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA35_t150, type='dens_overlay_grouped', ndraws=100, group='UASOperation') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA35_t150, type='error_scatter_avg', x='UASLAEMaxLRScl', ndraws = 100) +
+    theme(panel.grid = element_blank(), text = element_text(family = 'serif')) +
+    rescaleTicks(subjDataNoAmb_t150$UASLAEMaxLR, subjDataNoAmb_t150$UASLAEMaxLRScl) +
+    labs(x="Mean posterior predictive error", y = "UASLAEMaxLRScl")
+
+brms::pp_check(mdA35_t150, type = "stat_grouped", group = "AmbientEnvCore",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA35_t150, type = "stat_grouped", group = "AmbientVariant",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA35_t150, type = "stat_grouped", group = "UASEvents",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA35_t150, type = "stat_grouped", group = "UASStart",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+
+
+```
+
+#### diagnostics
+
+```{R, fig.width=25, fig.height=25}
+
+# collinearity check
+brms_vif(mdA35_t150)
+
+bayesplot::mcmc_pairs(brms::as_draws_matrix(mdA35_t150), pars = c("b_Ilog10UASEvents",
+                                                            "b_UASLAEMaxLRScl",
+                                                            "b_UASStartRight",
+                                                            "b_UASOperationDelivery",
+                                                          "b_AmbientEnvCoreResidential",
+                                                          "b_AmbientEnvCoreStreetsidesquare",
+                                                          "b_AmbientEnvCoreHighway",
+                                                          "b_AmbientVariantParkHigh",
+                                                          "b_AmbientVariantHighwayLow"),
+                               off_diag_args=list(alpha=0.3, size=0.5))
+
+
+```
+
+#### compare
+
+```{r}
+
+loo::loo(mdA35_t150)
+
+# make a table of the bayes_R2 values and quantiles for each model
+get_Br2_table(mdA31_t150, mdA32_t150, mdA33_t150, mdA34_t150, mdA35_t150)
+
+loo::loo_compare(mdA31_t150, mdA32_t150, mdA33_t150, mdA34_t150, mdA35_t150,
+                 criterion='loo')
+
+```
+
+#### visualise posterior draws for population level effects
+
+```{R}
+
+mdA35_t150_bCI_range <- bayestestR::hdi(mdA35_t150, ci = c(0.5, 0.89, 0.95)) |> build_coef_groups(role_lookup)
+
+p_mdA35_t150_bCI_wsf   <- make_group_plot(mdA35_t150_bCI_range, "Within-subjects factors",
+                                    "Within-subjects factors",
+                                    fill_palette = mycolours)
+p_mdA35_t150_bCI_wsf
+
+p_mdA35_t150_bCI_wsc   <- make_group_plot(mdA35_t150_bCI_range, "Within-subjects covariates",
+                                    "Within-subjects covariates",
+                                    fill_palette = mycolours)
+p_mdA35_t150_bCI_wsc
+
+p_mdA35_t150_bCI_wscfi <- make_group_plot(mdA35_t150_bCI_range,
+                                    "Within-subjects covariate-factor interactions",
+                                    "Within-subjects covariate-factor interactions",
+                                    fill_palette = mycolours)
+p_mdA35_t150_bCI_wscfi
+
+p_mdA35_t150_bCI_bsf   <- make_group_plot(mdA35_t150_bCI_range, "Between-subjects factors",
+                                    "Between-subjects factors",
+                                    fill_palette = mycolours)
+p_mdA35_t150_bCI_bsf
+
+p_mdA35_t150_bCI_bsc   <- make_group_plot(mdA35_t150_bCI_range, "Between-subjects covariates",
+                                    "Between-subjects covariates",
+                                    fill_palette = mycolours)
+p_mdA35_t150_bCI_bsc
+
+
+(p_mdA35_t150_bCI_wsf | p_mdA35_t150_bCI_wsc) / (p_mdA35_t150_bCI_wscfi | p_mdA35_t150_bCI_bsf | p_mdA35_t150_bCI_bsc)
+
+
+if (saveplots) {
+  
+  filename <- "dAnnoyMn_ExpT150Mod_CI_brmsOb"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=24, height=12,
+         path=file.path(outFigPath, "svg"), system_fonts = list('serif'="Times New Roman"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=24, height=12, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
+
+
+```
+
+#### visualise posterior distributions of group level effects
+
+```{r}
+
+mdA35_t150_sd_draws <- as.data.frame(mdA35_t150) |>
+    dplyr::select(starts_with("sd_")) |>
+    tidyr::pivot_longer(cols = everything(), names_to = "Parameter", values_to = "Value") |>
+    dplyr::mutate(Parameter = gsub("sd_", "", Parameter)) |>  # Clean up label names
+    dplyr::group_by(Parameter) |>
+    dplyr::mutate(RelValue = Value / stats::median(Value)) |>
+    dplyr::ungroup()
+
+# 2. Plot using ridges with a shared x-axis and normalized curve heights
+p_sd <- ggplot(mdA35_t150_sd_draws, aes(x = Value, y = Parameter, fill = Parameter)) +
+     theme(legend.position = "none",
+            panel.grid.major.y = element_blank(),
+            text = element_text(family = "serif", size=16)) +
+    # stat_density_ridges normalizes the peak height of each curve individually
+    ggridges::stat_density_ridges(aes(height = after_stat(density)), 
+                        geom = "density_ridges", 
+                        alpha = 1, 
+                        scale = 1.1) + # Controls how much curves can overlap vertically
+    # Adds the 50%, 89% and 95% credible intervals right beneath each curve
+    tidybayes::stat_pointinterval(aes(y = as.numeric(as.factor(Parameter)) - 0.1), 
+                       .width = c(0.5, 0.89, 0.95),
+                                size=1, linewidth=0.5) +
+    # scale_fill_manual(values = mycolours) +
+    labs(x = "Estimated variation (sd scale)",
+         y = "Group parameter")
+
+p_sd_rel <- ggplot(mdA35_t150_sd_draws, aes(x = RelValue, y = Parameter, fill = Parameter)) +
+  theme(legend.position = "none", panel.grid.major.y = element_blank(),
+        text = element_text(family = "serif", size = 16)) +
+  geom_vline(xintercept = 1, linetype = "dashed", colour = "grey50") +
+  ggridges::stat_density_ridges(aes(height = after_stat(density)),
+                                 geom = "density_ridges",
+                                alpha = 1, scale = 0.9) +
+  tidybayes::stat_pointinterval(aes(y = as.numeric(as.factor(Parameter)) - 0.1),
+                                 .width = c(0.5, 0.89, 0.95),
+                                size=1, linewidth=0.5) +
+  # scale_fill_manual(values = mycolours) +
+  labs(x = "Median-normalised\n(relative estimation uncertainty)",
+       y = "Group parameter")
+
+p_sd | (p_sd_rel + theme(axis.title.y = element_blank(), axis.text.y = element_blank()))
+
+if (saveplots){
+  
+  filename <- "dAnnoyMn_ExpT150Mod_SD_brmsOb"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=12, height=12,
+         path=file.path(outFigPath, "svg"), system_fonts = list('serif'="Times New Roman"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=12, height=12, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
+
+```
+
+#### set up marginal grids
+
+```{r}
+
+mdA35_t150Data <- insight::get_data(mdA35_t150)
+stopifnot(abs(mean(mdA35_t150Data$UASLAEMaxLRScl)) < 0.05)
+# ---- Setup ------------------------------------------------------------------
+
+within_vars_all  <- c("AmbientEnvCore", "UASLAEMaxLRScl",
+                       "AmbientVariant", "UASEvents", "UASStart", "UASOperation")
+between_vars_all <- c("NationGeo2", "AAM_attitude2", "Home_Area2", "AgeScl",
+                      "Sex", "NoiseSensitivityScl", "Area_soundscape2")
+
+transform_dAnnoy <- \(x) betaTransform(x, -10, 10, direction = 'reverse', squeeze = 'none')
+
+env_order <- c("Park", "Residential", "Streetside square", "Highway")
+envvar_order <- c("Park", "Residential", "Park (high)", "Highway (low)", "Streetside square", "Highway")
+
+# counterfactual grids
+
+# LAE sweep
+
+lae_sweep  <- seq(min(mdA35_t150Data$UASLAEMaxLRScl), max(mdA35_t150Data$UASLAEMaxLRScl), length.out = 11)
+
+grid_marg_lae_sweep <- build_marginal_grid(
+  mdA35_t150, within_vars = setdiff(within_vars_all, "UASLAEMaxLRScl"),
+  between_vars = between_vars_all,
+  id_var = "ID", stim_var = "StimID", simulate_id = TRUE, simulate_stim = TRUE,
+  n_new = nnew_pred, empirical_vars = "TrialNumberScl",
+  counterfactual_vars=list(UASLAEMaxLRScl=lae_sweep)
+) |>
+  subset(UASEvents==1 & AmbientVariant=="Standard")
+
+# grid_fixed_lae: LAE held at its mean
+grid_fixed_lae <- build_marginal_grid(
+  mdA35_t150,
+  within_vars = setdiff(within_vars_all, "UASLAEMaxLRScl"),
+  between_vars = between_vars_all,
+  id_var = "ID", stim_var = "StimID", simulate_id = TRUE, simulate_stim = TRUE,
+  n_new = nnew_pred, empirical_vars = "TrialNumberScl",
+  fixed_at_mean = "UASLAEMaxLRScl"
+) |>
+  subset(AmbientVariant=="Standard")
+
+# now fix the grid to a reference LAE that matches the overflights == 1 values
+lae_ref <- mean(subset(subjDataNoAmb_t150, UASEvents==1 &
+                         AmbientVariant=="Standard" &
+                         UASOperation=="Overflight" &
+                         UASProximity=="Far")$UASLAEMaxLRScl, na.rm = TRUE)
+
+grid_fixed_lae_ref <- transform(grid_fixed_lae, UASLAEMaxLRScl = lae_ref)
+
+```
+
+#### analyse within subjects predictions
+
+```{r}
+
+mdA35_t150predOp <- avg_predictions_manual(mdA35_t150,
+                                           newdata=subset(grid_marg_lae_sweep,
+                                                    UASEvents==1 & AmbientVariant=="Standard"),
+                                              by=c("UASLAEMaxLRScl",
+                                                   "UASOperation",
+                                                   "AmbientEnvCore"),
+                                            re_formula = NULL,
+                                            allow_new_levels = TRUE,
+                                              sample_new_levels = "gaussian",
+                                             ndraws=ndraws_pred, seed=999,
+                                            transform=transform_dAnnoy) |>
+  add_original_units(subjDataNoAmb_t150Scaling)
+
+mdA35_t150_ops_fixed_lae <- avg_comparisons_manual(
+  mdA35_t150, newdata=subset(grid_fixed_lae, UASEvents==1 &
+                               AmbientVariant=="Standard"),
+  variable = "UASOperation", auto_orient=FALSE,
+  levels = c("Delivery", "Overflight"),
+  re_formula = NULL, allow_new_levels = TRUE, sample_new_levels = "gaussian",
+  ndraws = ndraws_pred, seed = 999, rope = c(-0.2, 0.2), p_adjust='holm',
+  transform = transform_dAnnoy
+)
+ 
+mdA35_t150_op_within_env <- avg_simple_effects_manual(
+  mdA35_t150, newdata=subset(grid_fixed_lae, UASEvents==1 &
+                               AmbientVariant=="Standard"),
+  variable = "UASOperation",
+  within_variable = "AmbientEnvCore", levels = c("Delivery", "Overflight"),
+  re_formula = NULL, allow_new_levels = TRUE, sample_new_levels = "gaussian",
+  ndraws = ndraws_pred, seed = 999, rope = c(-0.2, 0.2), p_adjust='holm',
+  transform = transform_dAnnoy
+)
+
+mdA35_t150_op_by_env <- avg_comparisons_cross_manual(
+  mdA35_t150, newdata=subset(grid_fixed_lae, UASEvents==1 &
+                               AmbientVariant=="Standard"),
+  variable1 = "AmbientEnvCore",
+  variable2 = "UASOperation", levels1 = env_order,
+  comparison_type1 = "pairwise", levels2 = c("Delivery", "Overflight"),
+  re_formula = NULL, allow_new_levels = TRUE, sample_new_levels = "gaussian",
+  ndraws = ndraws_pred, seed = 999, rope = c(-0.2, 0.2), p_adjust='holm',
+  transform = transform_dAnnoy
+)
+
+
+# events contrasts by environment
+mdA35_t150_evts_curve_by_env <- avg_predictions_manual(
+  mdA35_t150, newdata=subset(grid_fixed_lae_ref,
+                              UASOperation=="Overflight" &
+                                AmbientVariant=="Standard"),
+  by=c("UASEvents", "AmbientEnvCore"),
+  re_formula=NULL, allow_new_levels=TRUE, sample_new_levels="gaussian",
+  ndraws=ndraws_pred, seed=999, transform=transform_dAnnoy
+)  |>
+  dplyr::mutate(AmbientEnvCore = factor(AmbientEnvCore,
+                                        levels = env_order))
+
+mdA35_t150_evts_contrasts_by_env <- do.call(rbind, lapply(env_order, function(env) {
+  res <- avg_comparisons_manual(
+    mdA35_t150, newdata=subset(grid_fixed_lae_ref,
+                                UASOperation=="Overflight" &
+                                  AmbientVariant=="Standard" &
+                                  AmbientEnvCore == env),
+    variable="UASEvents", levels=c(1, 2, 3),
+    comparison_type="pairwise", auto_orient=TRUE,
+    re_formula=NULL, allow_new_levels=TRUE, sample_new_levels="gaussian",
+    ndraws=ndraws_pred, seed=999, rope=c(-0.2, 0.2), transform=transform_dAnnoy
+  )
+  cbind(AmbientEnvCore = env, res)
+})) |>
+  dplyr::mutate(AmbientEnvCore = factor(AmbientEnvCore, levels = env_order))
+mdA35_t150_evts_contrasts_by_env$p.value.adj <- p.adjust(mdA35_t150_evts_contrasts_by_env$p.value, method='holm')
+
+```
+
+#### plot within-subjects effects
+
+```{r}
+
+ggplot(data=mdA35_t150predOp) +
+  theme(panel.grid = element_blank(), aspect.ratio=1.35,
+        text = element_text(family = "serif", size=16),
+        axis.text=element_text(family = "serif", size=14)) +
+  
+  geom_point(data=subset(stimDataNoAmb_t150, UASEvents==1),
+             aes(x=UASLAEMaxLR, y=dAnnoyanceMean,
+                 colour=UASOperation, shape=UASOperation),
+             alpha=0.4, size=1.5) +
+  
+  geom_ribbon(aes(x=UASLAEMaxLR, ymin=conf.low, ymax=conf.high, fill=UASOperation),
+              alpha=0.1) +
+  
+  geom_line(aes(x=UASLAEMaxLR, y=estimate, colour=UASOperation), linewidth=1) +
+  
+  scale_color_viridis(option='mako', direction=1, discrete=TRUE, begin = 0.2, end = 0.7) +
+  scale_fill_viridis(option='mako', direction=1, discrete=TRUE, begin = 0.2, end = 0.7) +
+  scale_shape_manual(values=c(5, 4),
+                     guide=guide_legend(title="UAS operation", reverse=TRUE)) +
+  
+  guides(colour=guide_legend(title="UAS operation", reverse=TRUE),
+         fill=guide_legend(title="UAS operation", reverse=TRUE)) +
+
+  scale_x_continuous(breaks=scales::breaks_width(width=3)) +
+
+  scale_y_continuous(breaks=seq(-10, 10, by=1)) +
+
+  coord_cartesian(ylim=c(0, 8)) +
+  
+  facet_wrap(vars(AmbientEnvCore), ncol=4) +
+  
+  labs(x=expression(paste(UAS~italic(L)[AE],",",~dB)),
+       y="Mean change in annoyance")
+
+
+if (saveplots){
+
+  filename <- "dAnnoyMn_ExpT150ModOp_brmsOb"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=11, height=4,
+         path=file.path(outFigPath, "svg"), system_fonts = list('serif'="Times New Roman"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=11, height=4,
+         path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
+
+
+p_op <- ggplot(mdA35_t150_ops_fixed_lae, aes(x = contrast, y = estimate)) +
+  theme(panel.grid = element_blank(), text = element_text(family = "serif", size = 16),
+        axis.text = element_text(family = "serif", size = 12),
+        axis.text.x = element_blank()) +
+  
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey50") +
+  # Add text annotation next to estimate point
+  geom_text(aes(label = paste("pd:",
+                              ifelse(pd > 0.99, ">0.99",
+                                     sprintf("%.2f",
+                                             round(pd, digits = 2))))),
+            nudge_x = 0.05,      # Shifts text slightly to the right of the point
+            nudge_y = 0.0,
+            hjust = 0,           # Left-aligns text relative to the nudge position
+            family = "serif",
+            size = 3.5,
+            show.legend = FALSE) +
+
+  geom_text(aes(label = sprintf("%.2f", round(estimate, digits = 2))),
+            nudge_x = -0.25,      # Shifts text slightly to the right of the point
+            hjust = 0,           # Left-aligns text relative to the nudge position
+            family = "serif",
+            size = 3.5,
+            show.legend = FALSE) +
+
+  geom_text(aes(label = sprintf("[%.2f,\n%.2f]", round(conf.low, digits = 2), round(conf.high, digits = 2))),
+            nudge_x = -0.05,     # Kept on the left side alongside the estimate
+            nudge_y = -0.175,    # Slightly offset downward so it sits underneath the estimate
+            hjust = 1,
+            family = "serif",
+            size = 3.5,
+            show.legend = FALSE) +
+  
+  geom_pointrange(aes(ymin = conf.low, ymax = conf.high), linewidth = 1, size = 0.5) +
+  scale_colour_manual(values=mycolours) +
+  guides(colour="none") +
+  coord_cartesian(ylim=c(-0.25, 1.75)) +
+  labs(x="Overall",
+       y=expression("Delivery - overflight difference in "~bar(Delta*A)))
+
+p_op_within_env <- ggplot(mdA35_t150_op_within_env,
+                          aes(x = AmbientEnvCore, y = estimate, colour=AmbientEnvCore)) +
+  theme(panel.grid = element_blank(), text = element_text(family = "serif", size = 16),
+        axis.text = element_text(family = "serif", size = 12),
+        axis.text.x = element_text(family = "serif", size = 10)) +
+  
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey50") +
+  
+  geom_pointrange(aes(ymin = conf.low, ymax = conf.high), linewidth = 1, size = 0.5) +
+  scale_x_discrete(limits = env_order) +
+  scale_colour_manual(values = mycolours) +
+  guides(colour = "none") +
+  coord_cartesian(ylim=c(-0.25, 1.75)) +
+  labs(x = "Ambient environment",
+       y = expression("Delivery - overflight difference in "~bar(Delta*A)))
+
+p_op_within_env_brackets <- add_pairwise_brackets(base_plot=p_op_within_env,
+                                                    means_df=mdA35_t150_op_within_env,
+                                                    contrast_df=mdA35_t150_op_by_env,
+                                                    x_var="AmbientEnvCore",
+                                                    x_order=env_order,
+                                                    step_increase = 0.15,
+                                                    y_margin=0.15)
+
+(p_op | p_op_within_env_brackets) + plot_layout(widths = c(0.75, 2.25), axes='collect')
+
+if (saveplots) {
+
+  filename <- "dAnnoyMn_ExpT150Mod_OpEnv_brmsOb"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=7, height=4,
+         path=file.path(outFigPath, "svg"), system_fonts = list('serif'="Times New Roman"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=7, height=4, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
+
+
+p_evts_curve_by_env <- ggplot(as.data.frame(mdA35_t150_evts_curve_by_env), aes(x = UASEvents, y = estimate)) +
+  theme(panel.grid = element_blank(), text = element_text(family = "serif", size = 16),
+        axis.text = element_text(family = "serif", size = 12)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey50") +
+  geom_pointrange(aes(ymin = conf.low, ymax = conf.high), linewidth = 1, size = 0.8) +
+  geom_line(aes(x = UASEvents, y = estimate)) +
+  scale_x_continuous(breaks = c(1, 2, 3)) +
+  scale_y_continuous(breaks = seq(0, 7.5, by = 1)) +
+  facet_wrap(~ AmbientEnvCore, ncol=4) +
+  labs(x = "Quantity of UAS overflight events", y = "Mean change in annoyance")
+
+p_evts_curve_by_env_brackets <- add_pairwise_brackets(
+  base_plot = p_evts_curve_by_env, means_df = mdA35_t150_evts_curve_by_env,
+  contrast_df = mdA35_t150_evts_contrasts_by_env, x_var = "UASEvents",
+  step_increase = 0.02, y_margin = 0.015) +
+  coord_cartesian(ylim = c(-0.5, 7.5))
+
+p_evts_curve_by_env_brackets
+
+if (saveplots){
+
+  filename <- "dAnnoyMn_ExpT150Mod_EvtsbyEnvMargEff_brmsOb"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=13, height=5,
+         path=file.path(outFigPath, "svg"), system_fonts = list('serif'="Times New Roman"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=13, height=5, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+
+}
+
+```
+
+### mdA35_H520 formula
+
+```{r}
+
+mdA35_h520_pop_level <- mdA35_t150_pop_level
+
+mdA35_h520_grp_level_id <- mdA35_t150_grp_level_id
+
+mdA35_h520_grp_level <- list(ID=mdA35_h520_grp_level_id,
+                             StimID=c())
+
+mdA35_h520_dpar_pop_level <- mdA35_t150_dpar_pop_level
+
+mdA35_h520_dpar_grp_level_id <- mdA35_t150_dpar_grp_level_id
+
+mdA35_h520_dpar_grp_level <- list(ID=mdA35_h520_dpar_grp_level_id,
+                                  StimID=c())
+
+mdA35_h520formula <- build_bf(y = "dAnnoyanceOrdBetaScl",
+                              fixed = mdA35_h520_pop_level,
+                              re = mdA35_h520_grp_level,
+                              dpars = list(phi = list(fixed=mdA35_h520_dpar_pop_level,
+                                                      re = mdA35_h520_dpar_grp_level)))
+
+mdA35_h520Data <- subjDataNoAmb_h520[, all.vars(mdA35_h520formula$formula), drop=FALSE]
+stopifnot(abs(mean(mdA35_h520Data$UASLAEMaxLRScl, na.rm = TRUE)) < 0.05)   # centred on T150 data
+
+```
+
+#### run model
+
+```{r}
+
+priorsdA35_h520 <- c(
+  # mean model
+  brms::set_prior("normal(0, 0.5)", class = "b", dpar = "mu"),
+  derive_coef_priors(mdA35_h520formula, mdA35_h520Data, ordbeta(link = "logit"),
+                     mdA35_h520_pop_level, tier_priors_dA1, main_effects),
+  brms::set_prior("normal(0, 1)", class = "sd", lb = 0, dpar = "mu"),
+  brms::set_prior("normal(0, 1)", class = "Intercept", dpar = "mu"),
+  # scale model
+  # brms::set_prior(sprintf("lognormal(%.2f, 1)", phi_center), class = "phi"),
+  brms::set_prior("normal(0, 1)", class = "Intercept", dpar = "phi"),
+  brms::set_prior("normal(0, 1)", class = "b", dpar = "phi"),
+  brms::set_prior("normal(0, 1)", class = "sd", lb = 0, dpar = "phi"),
+  # cutpoints model
+  brms::set_prior(sprintf("normal(%.2f, 1)", kappa_center), class = "kappa"),
+  brms::set_prior(sprintf("normal(%.2f, 1.5)", xi_center), class = "xi")
+)
+
+
+tic()
+mdA35_h520Priors <- brms::brm(mdA35_h520formula,
+                 data=mdA35_h520Data,
+                 family=ordbeta(link='logit'),
+                 future=TRUE, backend='cmdstanr', init=0,
+                 prior=priorsdA35_h520, control=list(adapt_delta=0.95),
+                 sample_prior='only', seed=808,
+                 chains=chains, iter=2000, warmup=1000)
+toc()
+
+mdA35_h520PriorCheck <- brms::pp_check(mdA35_h520Priors, ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Mean change in annoyance")
+mdA35_h520PriorCheck
+
+tic()
+mdA35_h520 <- brms::brm(mdA35_h520formula, data=mdA35_h520Data,
+                family=ordbeta(link='logit'),
+               future=TRUE, backend='cmdstanr', init=0,
+               prior = priorsdA35_h520, control=list(adapt_delta=0.95),
+               threads = threading(threads = 3, static = TRUE),  # check threads*chains = n_cores
+               seed=808, chains=chains, iter=2000, warmup=1000)
+toc()
+
+future::plan(future::multisession, workers = 6)
+
+tic()
+mdA35_h520 <- brms::add_criterion(mdA35_h520, criterion=c('loo', 'loo_R2'),
+                          cores=n_cores,
+                          reloo=reloo_flag,
+                          overwrite=TRUE,
+                          chains=2, iter=1500, warmup=750,  # check workers*chains = n_cores
+                          backend='cmdstanr',
+                          future_args=list(future.seed=TRUE))
+toc()
+
+mdA35_h520$criteria$loo_R2_summary <- as.data.frame(brms::loo_R2(mdA35_h520))
+mdA35_h520$criteria$bayes_R2_marginal <- as.data.frame(brms::bayes_R2(mdA35_h520, re_formula=NA))
+mdA35_h520$criteria$bayes_R2_conditional <- as.data.frame(brms::bayes_R2(mdA35_h520, re_formula=NULL))
+
+
+```
+
+#### summarise
+
+```{r}
+
+summary(mdA35_h520)
+
+```
+
+#### posterior check
+
+```{r}
+
+brms::pp_check(mdA35_h520, ndraws=100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA35_h520, type='dens_overlay_grouped', ndraws=100, group='AmbientEnvCore') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA35_h520, type='dens_overlay_grouped', ndraws=100, group='AmbientVariant') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA35_h520, type = "intervals", x = "UASLAEMaxLRScl",ndraws=100) +
+    theme(panel.grid = element_blank(), text = element_text(family = 'serif')) +
+    rescaleTicks(subjDataNoAmb_h520$UASLAEMaxLR, subjDataNoAmb_h520$UASLAEMaxLRScl) +
+    labs(x = expression(UAS~italic(L)[AE]~", dB"), y = "Change in annoyance")
+
+brms::pp_check(mdA35_h520, type='dens_overlay_grouped', ndraws=100, group='UASEvents') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA35_h520, type='dens_overlay_grouped', ndraws=100, group='UASStart') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA35_h520, type='dens_overlay_grouped', ndraws=100, group='UASOperation') +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  scale_x_continuous(breaks=seq(0, 1, by=0.25),labels=seq(-10, 10, by=5), limits=c(0, 1)) +
+  labs(x="Mean change in annoyance")
+
+brms::pp_check(mdA35_h520, type='error_scatter_avg', x='UASLAEMaxLRScl', ndraws = 100) +
+    theme(panel.grid = element_blank(), text = element_text(family = 'serif')) +
+    rescaleTicks(subjDataNoAmb_h520$UASLAEMaxLR, subjDataNoAmb_h520$UASLAEMaxLRScl) +
+    labs(x="Mean posterior predictive error", y = "UASLAEMaxLRScl")
+
+brms::pp_check(mdA35_h520, type = "stat_grouped", group = "AmbientEnvCore",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA35_h520, type = "stat_grouped", group = "AmbientVariant",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA35_h520, type = "stat_grouped", group = "UASEvents",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+brms::pp_check(mdA35_h520, type = "stat_grouped", group = "UASStart",
+               stat = "sd", ndraws = 100) +
+  theme(panel.grid=element_blank(), text=element_text(family='serif')) +
+  labs(x="Group-level standard deviation")
+
+
+
+```
+
+#### diagnostics
+
+```{R, fig.width=25, fig.height=25}
+
+# collinearity check
+brms_vif(mdA35_h520)
+
+bayesplot::mcmc_pairs(brms::as_draws_matrix(mdA35_h520), pars = c("b_Ilog10UASEvents",
+                                                            "b_UASLAEMaxLRScl",
+                                                            "b_UASStartRight",
+                                                            "b_UASOperationDelivery",
+                                                          "b_AmbientEnvCoreResidential",
+                                                          "b_AmbientEnvCoreStreetsidesquare",
+                                                          "b_AmbientEnvCoreHighway",
+                                                          "b_AmbientVariantParkHigh",
+                                                          "b_AmbientVariantHighwayLow"),
+                               off_diag_args=list(alpha=0.3, size=0.5))
+
+
+```
+
+#### compare
+
+```{r}
+
+loo::loo(mdA35_h520)
+
+# make a table of the bayes_R2 values and quantiles for each model
+get_Br2_table(mdA35_h520)
+
+```
+
+#### visualise posterior draws for population level effects
+
+```{R}
+
+mdA35_h520_bCI_range <- bayestestR::hdi(mdA35_h520, ci = c(0.5, 0.89, 0.95)) |> build_coef_groups(role_lookup)
+
+p_mdA35_h520_bCI_wsf   <- make_group_plot(mdA35_h520_bCI_range, "Within-subjects factors",
+                                    "Within-subjects factors",
+                                    fill_palette = mycolours)
+p_mdA35_h520_bCI_wsf
+
+p_mdA35_h520_bCI_wsc   <- make_group_plot(mdA35_h520_bCI_range, "Within-subjects covariates",
+                                    "Within-subjects covariates",
+                                    fill_palette = mycolours)
+p_mdA35_h520_bCI_wsc
+
+p_mdA35_h520_bCI_wscfi <- make_group_plot(mdA35_h520_bCI_range,
+                                    "Within-subjects covariate-factor interactions",
+                                    "Within-subjects covariate-factor interactions",
+                                    fill_palette = mycolours)
+p_mdA35_h520_bCI_wscfi
+
+p_mdA35_h520_bCI_bsf   <- make_group_plot(mdA35_h520_bCI_range, "Between-subjects factors",
+                                    "Between-subjects factors",
+                                    fill_palette = mycolours)
+p_mdA35_h520_bCI_bsf
+
+p_mdA35_h520_bCI_bsc   <- make_group_plot(mdA35_h520_bCI_range, "Between-subjects covariates",
+                                    "Between-subjects covariates",
+                                    fill_palette = mycolours)
+p_mdA35_h520_bCI_bsc
+
+
+(p_mdA35_h520_bCI_wsf | p_mdA35_h520_bCI_wsc) / (p_mdA35_h520_bCI_wscfi | p_mdA35_h520_bCI_bsf | p_mdA35_h520_bCI_bsc)
+
+if (saveplots) {
+  
+  filename <- "dAnnoyMn_ExpH520Mod_CI_brmsOb"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=24, height=12,
+         path=file.path(outFigPath, "svg"), system_fonts = list('serif'="Times New Roman"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=24, height=12, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
+
+
+```
+
+#### visualise posterior distributions of group level effects
+
+```{r}
+
+mdA35_h520_sd_draws <- as.data.frame(mdA35_h520) |>
+    dplyr::select(starts_with("sd_")) |>
+    tidyr::pivot_longer(cols = everything(), names_to = "Parameter", values_to = "Value") |>
+    dplyr::mutate(Parameter = gsub("sd_", "", Parameter)) |>  # Clean up label names
+    dplyr::group_by(Parameter) |>
+    dplyr::mutate(RelValue = Value / stats::median(Value)) |>
+    dplyr::ungroup()
+
+# 2. Plot using ridges with a shared x-axis and normalized curve heights
+p_sd <- ggplot(mdA35_h520_sd_draws, aes(x = Value, y = Parameter, fill = Parameter)) +
+     theme(legend.position = "none",
+            panel.grid.major.y = element_blank(),
+            text = element_text(family = "serif", size=16)) +
+    # stat_density_ridges normalizes the peak height of each curve individually
+    ggridges::stat_density_ridges(aes(height = after_stat(density)), 
+                        geom = "density_ridges", 
+                        alpha = 1, 
+                        scale = 1.1) + # Controls how much curves can overlap vertically
+    # Adds the 50%, 89% and 95% credible intervals right beneath each curve
+    tidybayes::stat_pointinterval(aes(y = as.numeric(as.factor(Parameter)) - 0.1), 
+                       .width = c(0.5, 0.89, 0.95),
+                                size=1, linewidth=0.5) +
+    # scale_fill_manual(values = mycolours) +
+    labs(x = "Estimated variation (sd scale)",
+         y = "Group parameter")
+
+p_sd_rel <- ggplot(mdA35_h520_sd_draws, aes(x = RelValue, y = Parameter, fill = Parameter)) +
+  theme(legend.position = "none", panel.grid.major.y = element_blank(),
+        text = element_text(family = "serif", size = 16)) +
+  geom_vline(xintercept = 1, linetype = "dashed", colour = "grey50") +
+  ggridges::stat_density_ridges(aes(height = after_stat(density)),
+                                 geom = "density_ridges",
+                                alpha = 1, scale = 0.9) +
+  tidybayes::stat_pointinterval(aes(y = as.numeric(as.factor(Parameter)) - 0.1),
+                                 .width = c(0.5, 0.89, 0.95),
+                                size=1, linewidth=0.5) +
+  # scale_fill_manual(values = mycolours) +
+  labs(x = "Median-normalised\n(relative estimation uncertainty)",
+       y = "Group parameter")
+
+p_sd | (p_sd_rel + theme(axis.title.y = element_blank(), axis.text.y = element_blank()))
+
+
+if (saveplots){
+  
+  filename <- "dAnnoyMn_ExpH520Mod_SD_brmsOb"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=12, height=12,
+         path=file.path(outFigPath, "svg"), system_fonts = list('serif'="Times New Roman"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=12, height=12, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
+
+
+```
+
+#### set up marginal grids
+
+```{r}
+
+mdA35_h520Data <- insight::get_data(mdA35_h520)
+stopifnot(abs(mean(mdA35_h520Data$UASLAEMaxLRScl)) < 0.05)
+# ---- Setup ------------------------------------------------------------------
+
+within_vars_all  <- c("AmbientEnvCore", "UASLAEMaxLRScl",
+                       "AmbientVariant", "UASEvents", "UASStart", "UASOperation")
+between_vars_all <- c("NationGeo2", "AAM_attitude2", "Home_Area2", "AgeScl",
+                      "Sex", "NoiseSensitivityScl", "Area_soundscape2")
+
+transform_dAnnoy <- \(x) betaTransform(x, -10, 10, direction = 'reverse', squeeze = 'none')
+
+env_order <- c("Park", "Residential", "Streetside square", "Highway")
+envvar_order <- c("Park", "Residential", "Park (high)", "Highway (low)", "Streetside square", "Highway")
+
+# counterfactual grids
+
+# LAE sweep
+
+lae_sweep  <- seq(min(mdA35_h520Data$UASLAEMaxLRScl), max(mdA35_h520Data$UASLAEMaxLRScl), length.out = 11)
+
+grid_marg_lae_sweep <- build_marginal_grid(
+  mdA35_h520, within_vars = setdiff(within_vars_all, "UASLAEMaxLRScl"),
+  between_vars = between_vars_all,
+  id_var = "ID", stim_var = "StimID", simulate_id = TRUE, simulate_stim = TRUE,
+  n_new = nnew_pred, empirical_vars = "TrialNumberScl",
+  counterfactual_vars=list(UASLAEMaxLRScl=lae_sweep)
+) |>
+  subset(UASEvents==1 & AmbientVariant=="Standard")
+
+# grid_fixed_lae: LAE held at its mean
+grid_fixed_lae <- build_marginal_grid(
+  mdA35_h520,
+  within_vars = setdiff(within_vars_all, "UASLAEMaxLRScl"),
+  between_vars = between_vars_all,
+  id_var = "ID", stim_var = "StimID", simulate_id = TRUE, simulate_stim = TRUE,
+  n_new = nnew_pred, empirical_vars = "TrialNumberScl",
+  fixed_at_mean = "UASLAEMaxLRScl"
+) |>
+  subset(AmbientVariant=="Standard")
+
+
+# now fix the grid to a reference LAE that matches the overflights == 1 values
+lae_ref <- mean(subset(subjDataNoAmb_h520, UASEvents==1 &
+                         AmbientVariant=="Standard" &
+                         UASOperation=="Overflight" &
+                         UASProximity=="Far")$UASLAEMaxLRScl, na.rm = TRUE)
+
+grid_fixed_lae_ref <- transform(grid_fixed_lae, UASLAEMaxLRScl = lae_ref)
+
+```
+
+
+#### analyse within subjects predictions
+
+```{r}
+
+mdA35_h520predOp <- avg_predictions_manual(mdA35_h520,
+                                           newdata=subset(grid_marg_lae_sweep,
+                                                    UASEvents==1 & AmbientVariant=="Standard"),
+                                              by=c("UASLAEMaxLRScl",
+                                                   "UASOperation",
+                                                   "AmbientEnvCore"),
+                                            re_formula = NULL,
+                                            allow_new_levels = TRUE,
+                                              sample_new_levels = "gaussian",
+                                             ndraws=ndraws_pred, seed=999,
+                                            transform=transform_dAnnoy) |>
+  add_original_units(subjDataNoAmb_t150Scaling)
+
+mdA35_h520_ops_fixed_lae <- avg_comparisons_manual(
+  mdA35_h520, newdata=subset(grid_fixed_lae, UASEvents==1 &
+                               AmbientVariant=="Standard"),
+  variable = "UASOperation", auto_orient=FALSE,
+  levels = c("Delivery", "Overflight"),
+  re_formula = NULL, allow_new_levels = TRUE, sample_new_levels = "gaussian",
+  ndraws = ndraws_pred, seed = 999, rope = c(-0.2, 0.2), p_adjust='holm',
+  transform = transform_dAnnoy
+)
+ 
+mdA35_h520_op_within_env <- avg_simple_effects_manual(
+  mdA35_h520, newdata=subset(grid_fixed_lae, UASEvents==1 &
+                               AmbientVariant=="Standard"),
+  variable = "UASOperation",
+  within_variable = "AmbientEnvCore", levels = c("Delivery", "Overflight"),
+  re_formula = NULL, allow_new_levels = TRUE, sample_new_levels = "gaussian",
+  ndraws = ndraws_pred, seed = 999, rope = c(-0.2, 0.2), p_adjust='holm',
+  transform = transform_dAnnoy
+)
+
+mdA35_h520_op_by_env <- avg_comparisons_cross_manual(
+  mdA35_h520, newdata=subset(grid_fixed_lae, UASEvents==1 &
+                               AmbientVariant=="Standard"),
+  variable1 = "AmbientEnvCore",
+  variable2 = "UASOperation", levels1 = env_order,
+  comparison_type1 = "pairwise", levels2 = c("Delivery", "Overflight"),
+  re_formula = NULL, allow_new_levels = TRUE, sample_new_levels = "gaussian",
+  ndraws = ndraws_pred, seed = 999, rope = c(-0.2, 0.2), p_adjust='holm',
+  transform = transform_dAnnoy
+)
+
+
+# events contrasts by environment
+mdA35_h520_evts_curve_by_env <- avg_predictions_manual(
+  mdA35_h520, newdata=subset(grid_fixed_lae_ref,
+                              UASOperation=="Overflight" &
+                                AmbientVariant=="Standard"),
+  by=c("UASEvents", "AmbientEnvCore"),
+  re_formula=NULL, allow_new_levels=TRUE, sample_new_levels="gaussian",
+  ndraws=ndraws_pred, seed=999, transform=transform_dAnnoy
+)  |>
+  dplyr::mutate(AmbientEnvCore = factor(AmbientEnvCore,
+                                        levels = env_order))
+
+mdA35_h520_evts_contrasts_by_env <- do.call(rbind, lapply(env_order, function(env) {
+  res <- avg_comparisons_manual(
+    mdA35_h520, newdata=subset(grid_fixed_lae_ref,
+                                UASOperation=="Overflight" &
+                                  AmbientVariant=="Standard" &
+                                  AmbientEnvCore == env),
+    variable="UASEvents", levels=c(1, 2, 3),
+    comparison_type="pairwise", auto_orient=TRUE,
+    re_formula=NULL, allow_new_levels=TRUE, sample_new_levels="gaussian",
+    ndraws=ndraws_pred, seed=999, rope=c(-0.2, 0.2), transform=transform_dAnnoy
+  )
+  cbind(AmbientEnvCore = env, res)
+})) |>
+  dplyr::mutate(AmbientEnvCore = factor(AmbientEnvCore, levels = env_order))
+mdA35_h520_evts_contrasts_by_env$p.value.adj <- p.adjust(mdA35_h520_evts_contrasts_by_env$p.value, method='holm')
+
+```
+
+#### plot within-subjects effects
+
+```{r}
+
+ggplot(data=mdA35_h520predOp) +
+  theme(panel.grid = element_blank(), aspect.ratio=1.35,
+        text = element_text(family = "serif", size=16),
+        axis.text=element_text(family = "serif", size=14)) +
+  
+  geom_point(data=subset(stimDataNoAmb_t150, UASEvents==1),
+             aes(x=UASLAEMaxLR, y=dAnnoyanceMean,
+                 colour=UASOperation, shape=UASOperation),
+             alpha=0.4, size=1.5) +
+  
+  geom_ribbon(aes(x=UASLAEMaxLR, ymin=conf.low, ymax=conf.high, fill=UASOperation),
+              alpha=0.1) +
+  
+  geom_line(aes(x=UASLAEMaxLR, y=estimate, colour=UASOperation), linewidth=1) +
+  
+  scale_color_viridis(option='mako', direction=1, discrete=TRUE, begin = 0.2, end = 0.7) +
+  scale_fill_viridis(option='mako', direction=1, discrete=TRUE, begin = 0.2, end = 0.7) +
+  scale_shape_manual(values=c(5, 4),
+                     guide=guide_legend(title="UAS operation", reverse=TRUE)) +
+  
+  guides(colour=guide_legend(title="UAS operation", reverse=TRUE),
+         fill=guide_legend(title="UAS operation", reverse=TRUE)) +
+
+  scale_x_continuous(breaks=scales::breaks_width(width=3)) +
+
+  scale_y_continuous(breaks=seq(-10, 10, by=1)) +
+
+  coord_cartesian(ylim=c(-1.25, 7.25)) +
+  
+  facet_wrap(vars(AmbientEnvCore), ncol=4) +
+  
+  labs(x=expression(paste(UAS~italic(L)[AE],",",~dB)),
+       y="Mean change in annoyance")
+
+
+if (saveplots){
+
+  filename <- "dAnnoyMn_ExpH520ModOp_brmsOb"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=11, height=4,
+         path=file.path(outFigPath, "svg"), system_fonts = list('serif'="Times New Roman"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=11, height=4,
+         path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
+
+
+p_op <- ggplot(mdA35_h520_ops_fixed_lae, aes(x = contrast, y = estimate)) +
+  theme(panel.grid = element_blank(), text = element_text(family = "serif", size = 16),
+        axis.text = element_text(family = "serif", size = 12),
+        axis.text.x = element_blank()) +
+  
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey50") +
+  # Add text annotation next to estimate point
+  geom_text(aes(label = paste("pd:",
+                              ifelse(pd > 0.99, ">0.99",
+                                     sprintf("%.2f",
+                                             round(pd, digits = 2))))),
+            nudge_x = 0.05,      # Shifts text slightly to the right of the point
+            nudge_y = 0.0,
+            hjust = 0,           # Left-aligns text relative to the nudge position
+            family = "serif",
+            size = 3.5,
+            show.legend = FALSE) +
+
+  geom_text(aes(label = sprintf("%.2f", round(estimate, digits = 2))),
+            nudge_x = -0.35,      # Shifts text slightly to the right of the point
+            hjust = 0,           # Left-aligns text relative to the nudge position
+            family = "serif",
+            size = 3.5,
+            show.legend = FALSE) +
+
+  geom_text(aes(label = sprintf("[%.2f,\n%.2f]", round(conf.low, digits = 2), round(conf.high, digits = 2))),
+            nudge_x = -0.05,     # Kept on the left side alongside the estimate
+            nudge_y = -0.175,    # Slightly offset downward so it sits underneath the estimate
+            hjust = 1,
+            family = "serif",
+            size = 3.5,
+            show.legend = FALSE) +
+  
+  geom_pointrange(aes(ymin = conf.low, ymax = conf.high), linewidth = 1, size = 0.5) +
+  scale_colour_manual(values=mycolours) +
+  guides(colour="none") +
+  coord_cartesian(ylim=c(-0.75, 1.25)) +
+  labs(x="Overall",
+       y=expression("Delivery - overflight difference in "~bar(Delta*A)))
+
+p_op_within_env <- ggplot(mdA35_h520_op_within_env,
+                          aes(x = AmbientEnvCore, y = estimate, colour=AmbientEnvCore)) +
+  theme(panel.grid = element_blank(), text = element_text(family = "serif", size = 16),
+        axis.text = element_text(family = "serif", size = 12),
+        axis.text.x = element_text(family = "serif", size = 10)) +
+  
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey50") +
+  
+  geom_pointrange(aes(ymin = conf.low, ymax = conf.high), linewidth = 1, size = 0.5) +
+  scale_x_discrete(limits = env_order) +
+  scale_colour_manual(values = mycolours) +
+  guides(colour = "none") +
+  coord_cartesian(ylim=c(-0.75, 1.25)) +
+  labs(x = "Ambient environment",
+       y = expression("Delivery - overflight difference in "~bar(Delta*A)))
+
+p_op_within_env_brackets <- add_pairwise_brackets(base_plot=p_op_within_env,
+                                                    means_df=mdA35_h520_op_within_env,
+                                                    contrast_df=mdA35_h520_op_by_env,
+                                                    x_var="AmbientEnvCore",
+                                                    x_order=env_order,
+                                                    step_increase = 0.15,
+                                                    y_margin=0.15)
+
+(p_op | p_op_within_env_brackets) + plot_layout(widths = c(0.75, 2.25), axes='collect')
+
+if (saveplots) {
+
+  filename <- "dAnnoyMn_ExpH520Mod_OpEnv_brmsOb"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=7, height=4,
+         path=file.path(outFigPath, "svg"), system_fonts = list('serif'="Times New Roman"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=7, height=4, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+}
+
+
+p_evts_curve_by_env <- ggplot(as.data.frame(mdA35_h520_evts_curve_by_env), aes(x = UASEvents, y = estimate)) +
+  theme(panel.grid = element_blank(), text = element_text(family = "serif", size = 16),
+        axis.text = element_text(family = "serif", size = 12)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey50") +
+  geom_pointrange(aes(ymin = conf.low, ymax = conf.high), linewidth = 1, size = 0.8) +
+  geom_line(aes(x = UASEvents, y = estimate)) +
+  scale_x_continuous(breaks = c(1, 2, 3)) +
+  scale_y_continuous(breaks = seq(0, 7.5, by = 1)) +
+  facet_wrap(~ AmbientEnvCore, ncol=4) +
+  labs(x = "Quantity of UAS overflight events", y = "Mean change in annoyance")
+
+p_evts_curve_by_env_brackets <- add_pairwise_brackets(
+  base_plot = p_evts_curve_by_env, means_df = mdA35_h520_evts_curve_by_env,
+  contrast_df = mdA35_h520_evts_contrasts_by_env, x_var = "UASEvents",
+  step_increase = 0.05, y_margin = 0.05) +
+  coord_cartesian(ylim = c(-0.5, 7.5))
+
+p_evts_curve_by_env_brackets
+
+if (saveplots){
+
+  filename <- "dAnnoyMn_ExpH520Mod_EvtsbyEnvMargEff_brmsOb"
+
+  ggsave(filename=paste(filename, ".svg", sep=""), width=13, height=5,
+         path=file.path(outFigPath, "svg"), system_fonts = list('serif'="Times New Roman"))
+  unlink(paste(filename, ".svg", sep=""))
+
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=13, height=5, path=file.path(outFigPath, "pdf"))
+  unlink(paste(filename, ".pdf", sep=""))
+
+}
+
+```
 
 # Save the workspace to file
 

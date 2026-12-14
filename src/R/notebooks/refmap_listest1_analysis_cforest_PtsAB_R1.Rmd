@@ -68,7 +68,6 @@ if (savedata){
   outDataPath <- utils::choose.dir(caption="Select output folder to save data '03 Experiment\\Experiment 1\\Analysis\\R'")
 }
  
-
 ```
 
 # Random forest functions
@@ -166,41 +165,42 @@ stimDataNum <- stimDataNum |> dplyr::filter(UASEvents != 0)
 
 
 stimDataNum$SNRlevel <- as.numeric(stimDataNum$SNRlevel)
-```
-
-## Load existing results files (if wanted)
-
-```{r}
-
-loadExisting <- TRUE
-
-if (loadExisting){
-  # annoy mean results
-  resdAnnoyMnFitAB <- utils::read.csv(file.path(outDataPath, "\\PtsABCRFdAnnoyMnOOBFit.csv"), sep = ",", row.names=1)
-  
-  resdAnnoyMnPermImpAB <- list()
-  wb <- openxlsx2::wb_load(file.path(outDataPath, "\\PtsABCRFdAnnoyMnConPermimp.xlsx"))
-  sheetNames<- wb_get_sheet_names(wb)
-
-  for (sheet in sheetNames){
-    col_name <- names(openxlsx2::wb_to_df(wb, sheet, row_names=TRUE))[1]
-    resdAnnoyMnPermImpAB[[col_name]] <- openxlsx2::wb_to_df(wb, sheet, row_names=TRUE)
-  }
-  
-  # high annoyance results
-  resdHiAnnoyFitAB <- utils::read.csv(file.path(outDataPath, "\\PtsABCRFdHiAnnoyOOBFit.csv"), sep = ",", row.names=1)
-  
-  resdHiAnnoyPermImpAB <- list()
-  wb <- openxlsx2::wb_load(file.path(outDataPath, "\\PtsABCRFdHiAnnoyConPermimp.xlsx"))
-  sheetNames<- wb_get_sheet_names(wb)
-
-  for (sheet in sheetNames){
-    col_name <- names(openxlsx2::wb_to_df(wb, sheet, row_names=TRUE))[1]
-    resdHiAnnoyPermImpAB[[col_name]] <- openxlsx2::wb_to_df(wb, sheet, row_names=TRUE)
-  }
-}
 
 ```
+
+<!-- ## Load existing results files (if wanted) -->
+
+<!-- ```{r} -->
+
+<!-- loadExisting <- TRUE -->
+
+<!-- if (loadExisting){ -->
+<!--   # annoy mean results -->
+<!--   resdAnnoyMnFitAB <- utils::read.csv(file.path(outDataPath, "\\PtsABCRFdAnnoyMnOOBFit.csv"), sep = ",", row.names=1) -->
+
+<!--   resdAnnoyMnPermImpAB <- list() -->
+<!--   wb <- openxlsx2::wb_load(file.path(outDataPath, "\\PtsABCRFdAnnoyMnConPermimp.xlsx")) -->
+<!--   sheetNames<- wb_get_sheet_names(wb) -->
+
+<!--   for (sheet in sheetNames){ -->
+<!--     col_name <- names(openxlsx2::wb_to_df(wb, sheet, row_names=TRUE))[1] -->
+<!--     resdAnnoyMnPermImpAB[[col_name]] <- openxlsx2::wb_to_df(wb, sheet, row_names=TRUE) -->
+<!--   } -->
+
+<!--   # high annoyance results -->
+<!--   resdHiAnnoyFitAB <- utils::read.csv(file.path(outDataPath, "\\PtsABCRFdHiAnnoyOOBFit.csv"), sep = ",", row.names=1) -->
+
+<!--   resdHiAnnoyPermImpAB <- list() -->
+<!--   wb <- openxlsx2::wb_load(file.path(outDataPath, "\\PtsABCRFdHiAnnoyConPermimp.xlsx")) -->
+<!--   sheetNames<- wb_get_sheet_names(wb) -->
+
+<!--   for (sheet in sheetNames){ -->
+<!--     col_name <- names(openxlsx2::wb_to_df(wb, sheet, row_names=TRUE))[1] -->
+<!--     resdHiAnnoyPermImpAB[[col_name]] <- openxlsx2::wb_to_df(wb, sheet, row_names=TRUE) -->
+<!--   } -->
+<!-- } -->
+
+<!-- ``` -->
 
 # Parts A & B analysis
 
@@ -1489,8 +1489,8 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 2501
-mtry <- as.integer(length(iVars)/1.5)
+ntree <- 1001
+mtry <- as.integer(length(iVars)/2.25)
 
 ```
 
@@ -1521,6 +1521,7 @@ resultsOutAbsDiffs <- multi_crfReg(dataIn=stimDataNum, iVars=iVars, dVar=dVar, s
 resultsOutAbsDiffs$OOB_RMSE
 resultsOutAbsDiffs$OOB_MAE
 resultsOutAbsDiffs$Rsquared
+
 ```
 
 ```{r}
@@ -1611,7 +1612,7 @@ Selected metric
 
 ```{r}
 
-allVar <- "LAELAF50diff"
+allVar <- "Detect0p5dBIntMaxLR"
 
 ```
 
@@ -1653,7 +1654,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <-501
+ntree <- 4001
 mtry <- as.integer(length(iVars)/1.25)
 
 ```
@@ -1764,8 +1765,8 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 251
-mtry <- as.integer(length(iVars)/1.75)
+ntree <- 501
+mtry <- as.integer(length(iVars)/1.5)
 
 ```
 
@@ -1811,7 +1812,7 @@ resdAnnoyMnPermImpAB$AllTonal1 <- resultsOutTonal1$conditional_permimp
 
 ###### Plot results
 
-```{r, fig.width=8,fig.height=7}
+```{r, fig.width=8,fig.height=9}
 
 par(mai=c(0,3,0,0))
 
@@ -1825,10 +1826,10 @@ if (saveplots){
   
   filename <- "PtsABdAnnoyMnAllTonalLdConPermimp"
   
-  ggsave(filename=paste(filename, ".svg", sep=""), width=8, height=7, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=8, height=9, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
   
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=8, height=7, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=8, height=9, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -1869,8 +1870,8 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 251
-mtry <- as.integer(length(iVars)/1.5)
+ntree <- 1001
+mtry <- as.integer(length(iVars)/1.25)
 
 ```
 
@@ -2191,8 +2192,8 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 501
-mtry <- as.integer(length(iVars)/1.5)
+ntree <- 1001
+mtry <- as.integer(length(iVars)/1.25)
 
 ```
 
@@ -2343,7 +2344,7 @@ resdAnnoyMnPermImpAB$AllImpuls <- resultsOutImpuls$conditional_permimp
 
 ###### Plot results
 
-```{r, fig.width=8,fig.height=3.6}
+```{r, fig.width=8,fig.height=3.4}
 
 par(mai=c(0,3,0,0))
 
@@ -2357,10 +2358,10 @@ if (saveplots){
   
   filename <- "PtsABdAnnoyMnAllImpulsConPermimp"
   
-  ggsave(filename=paste(filename, ".svg", sep=""), width=8, height=3.6, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=8, height=3.4, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
   
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=8, height=3.6, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=8, height=3.4, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -2405,7 +2406,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 251
+ntree <- 4001
 mtry <- as.integer(length(iVars)/1.6)
 
 ```
@@ -2501,7 +2502,7 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 1001
+ntree <- 2501
 mtry <- as.integer(length(iVars)/1.6)
 
 ```
@@ -3952,8 +3953,8 @@ Selected hyperparameters
 
 ```{r}
 
-ntree <- 1001
-mtry <- as.integer(length(iVars)/2.25)
+ntree <- 2501
+mtry <- as.integer(length(iVars)/3.5)
 
 ```
 

@@ -721,6 +721,12 @@ require(ggpubr)
 #         (off the plot). step_group_by (character vector of the facet
 #         column names, which must exist in contrast_df) restarts the
 #         stacking within each panel. Default NULL = unchanged behaviour.
+#   v0.39 empirical_vars bug fix: each real participant's synthetic copies
+#         took the FIRST few values of that person's column in data order,
+#         so a trial-ordered covariate (TrialNumberScl) only ever received
+#         that person's earliest trials (grid range -1.69 to -0.92 vs real
+#         -1.69 to 1.72). Copies now take stratified quantile positions of
+#         the person's sorted values, spanning their full range.
 # =============================================================================
 
 
@@ -1194,11 +1200,17 @@ build_marginal_grid <- function(model, within_vars, between_vars,
     real_ids_per_slot <- demog_profiles[[id_var]][slot_idx]
     id_val_list <- split(model_data[[v]], model_data[[id_var]])
     occurrence_num <- stats::ave(seq_along(real_ids_per_slot), real_ids_per_slot, FUN = seq_along)
+    n_copies <- as.vector(table(real_ids_per_slot)[as.character(real_ids_per_slot)])
     
-    demog_assignment[[v]] <- mapply(function(rid, occ) {
-      vals <- id_val_list[[as.character(rid)]]
-      vals[((occ - 1) %% length(vals)) + 1]
-    }, real_ids_per_slot, occurrence_num)
+    # v0.39: stratified picks across the person's SORTED values (the k-th of
+    # n copies takes the value at quantile position (k - 0.5)/n), so a few
+    # copies span that person's whole range instead of taking the first few
+    # values in data order (which, for a trial-ordered column such as
+    # TrialNumberScl, were always that person's earliest trials).
+    demog_assignment[[v]] <- mapply(function(rid, occ, n) {
+      vals <- sort(id_val_list[[as.character(rid)]])
+      vals[min(length(vals), max(1L, ceiling((occ - 0.5) / n * length(vals))))]
+    }, real_ids_per_slot, occurrence_num, n_copies)
   }
   
   # ---- Cross design cells x demographic assignment ------------------------
