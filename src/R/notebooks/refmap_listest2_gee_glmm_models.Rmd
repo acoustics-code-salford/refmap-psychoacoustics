@@ -7181,10 +7181,10 @@ if (saveplots){
   
   filename <- "dHiAnnoy_PredMod_BmarkCompAllAdj_gee"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=13, height=5, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=11.5, height=5, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=13, height=5, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=11.5, height=5, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 
@@ -7301,10 +7301,10 @@ if (saveplots){
   
   filename <- "dHiAnnoy_PredMod_BmarkTypeModCompAirAdj_gee"
 
-  ggsave(filename=paste(filename, ".svg", sep=""), width=13, height=5, path=file.path(outFigPath, "svg"))
+  ggsave(filename=paste(filename, ".svg", sep=""), width=12, height=5, path=file.path(outFigPath, "svg"))
   unlink(paste(filename, ".svg", sep=""))
 
-  ggsave(filename=paste(filename, ".pdf", sep=""), width=13, height=5, path=file.path(outFigPath, "pdf"))
+  ggsave(filename=paste(filename, ".pdf", sep=""), width=12, height=5, path=file.path(outFigPath, "pdf"))
   unlink(paste(filename, ".pdf", sep=""))
 }
 

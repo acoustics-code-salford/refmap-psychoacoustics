@@ -4,7 +4,7 @@ require(glmmTMB)        # glmmTMB models
 require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 
 # =============================================================================
-# boot_mean_model.R  (v16.2)
+# boot_mean_model.R  (v16.4)
 #
 # Cluster-bootstrap uncertainty intervals for a stimulus-level model that has
 # been deployed with deploy_mean_model(), or for a non-linear mean model fitted
@@ -20,7 +20,7 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #                   parallel = FALSE, seed = NULL, back_transform = TRUE,
 #                   jitter_rows = NULL, jitter_step = 1, jitter_bw = 0.25,
 #                   recentre = c("mean", "median", "none"), regrid = NULL,
-#                   interval = c("percentile", "bc"),
+#                   interval = c("percentile", "bc", "bca"),
 #                   pi_dispersion = c("original", "replicate"), max_fail = 0.05,
 #                   allow_fixed_weights = FALSE,
 #                   resample = c("clusters", "crossed"), stimulus_strata = NULL,
@@ -166,6 +166,15 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #              extreme quantiles: use B >= 2000. Applies to the confidence
 #              intervals (predictions and coefficients), not to the prediction
 #              intervals.
+#              "bca": bias-corrected and accelerated (Efron 1987; DiCiccio &
+#              Efron 1996): BC plus an acceleration a per quantity, which allows
+#              for a standard error that changes with the parameter's value.
+#              a comes from a jackknife: the model is refitted once per cluster
+#              with that cluster's trials left out (unsmoothed aggregates, then
+#              response_transform), i.e. n_clusters extra fits. resample =
+#              "clusters" only. Limits are NA where 1 - a (z0 + z) <= 0. The
+#              jackknife fits are stored ($replicates$jackknife), so predict()
+#              gives BCa intervals for any newdata.
 #
 #   pi_dispersion
 #              "original" (default): prediction-interval draws use the original
@@ -223,12 +232,18 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #   $coef_model     model coefficients (plus ordbeta cutpoints psi1/psi2 and, with
 #                   prediction intervals, dispersion coefficients): estimate,
 #                   bootstrap SE, bootstrap bias, percentile limits, notes.
-#   $coef_equation  coefficients of the deployed (printed) equation in raw units,
-#                   constants absorbed, unsimplified, on the eta scale (NOT
-#                   sign-reversed for logit). NULL for nl_mean_model fits, whose
+#   $coef_equation  every constant of the deployed (printed) equation: the linear-
+#                   predictor coefficients in raw units, constants absorbed,
+#                   unsimplified, on the eta scale (NOT sign-reversed for logit),
+#                   and for ordbeta the cutpoints psi1 (and psi2 unless the
+#                   deployment dropped the P1 terms), which the deployment leaves
+#                   unchanged (same values and limits as in $coef_model). With
+#                   notes as in $coef_model. NULL for nl_mean_model fits, whose
 #                   $coef_model lists the estimated parameters only.
 #   $replicates     matrices of replicate coefficients, cutpoints, dispersion
-#                   coefficients, eta and E (rows = newdata, cols = replicates).
+#                   coefficients, eta and E (rows = newdata, cols = replicates);
+#                   $jackknife (interval = "bca"): the leave-one-cluster-out
+#                   coefficients (and cutpoints), clusters left out, failures.
 #   $failures       discarded replicates by reason, warnings raised during refits,
 #                   usable replicates without a positive-definite Hessian
 #                   (glmmTMB) or without reported convergence (nl_mean_model).
@@ -386,7 +401,8 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #             For models with random effects, "original" is population-level
 #             (random effects 0).
 #   level, interval
-#             NULL: as in the run. Otherwise a new level / "percentile" / "bc".
+#             NULL: as in the run. Otherwise a new level / "percentile" / "bc" /
+#             "bca" (the last only for runs made with interval = "bca").
 #   prediction_intervals
 #             TRUE to add pi_lower / pi_upper (glmmTMB ordbeta, beta, gaussian;
 #             no random effects). With pi_dispersion = "original" (the run's
@@ -428,6 +444,7 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #                   eta (NULL for nl runs): for contrasts between rows (e.g.
 #                   group A minus group B at the same predictor values), computed
 #                   replicate by replicate; see the examples.
+#                   E_jack: the jackknife fits' E (BCa runs), likewise.
 #                   With marginal_over: one row per newdata row, averaged.
 #     $settings, $checks (design check against the deployed function, or
 #                   against glmmTMB's own linear predictor for target
@@ -469,6 +486,10 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #     # all.equal(bt2$predictions$lower, p_grid$predictions$lower)
 #
 # CHANGE LOG
+#   v16.4: coef_equation also lists the ordbeta cutpoints in the printed
+#        equation, and has a note column (as coef_model).
+#   v16.3: interval = "bca" (jackknife acceleration over clusters), in the run,
+#        predict() and marginal predictions.
 #   v16.2: predict(): marginal_over / marginal_data (predictions averaged over
 #        the empirical joint distribution of some inputs, replicate by
 #        replicate); unknown arguments now stop instead of being ignored.
@@ -555,7 +576,7 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
                             jitter_bw = 0.25,
                             recentre = c("mean", "median", "none"),
                             regrid = NULL,
-                            interval = c("percentile", "bc"),
+                            interval = c("percentile", "bc", "bca"),
                             pi_dispersion = c("original", "replicate"),
                             max_fail = 0.05,
                             allow_fixed_weights = FALSE,
@@ -658,6 +679,9 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
   }
   interval <- match.arg(interval)
   resample <- match.arg(resample)
+  if (interval == "bca" && resample != "clusters") {
+    stop("interval = \"bca\" needs resample = \"clusters\": its acceleration comes from a leave-one-cluster-out jackknife, which has no standard counterpart for crossed resampling.", call. = FALSE)
+  }
   pi_dispersion <- match.arg(pi_dispersion)
   recentre <- if (isTRUE(recentre)) "mean" else if (isFALSE(recentre)) "none" else match.arg(recentre)
   if (prediction_intervals && (!.scalar_num(pi_draws) || pi_draws < 1 || pi_draws != round(pi_draws))) {
@@ -1042,9 +1066,23 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
                  min(pre["lo", ]), max(pre["hi", ])), call. = FALSE)
   }
   Y_list <- lapply(seq_len(B), function(b) list(y = Y[, b], rows = if (is.null(stim_samples)) NULL else stim_samples[[b]]))
+  # BCa: leave-one-cluster-out (jackknife) responses for the acceleration. They use
+  # the original trial values (no smoothing, recentring or regridding: those are
+  # bootstrap devices), aggregated and transformed as the model's response.
+  n_jack <- 0L
+  if (interval == "bca") {
+    Y_jack <- vapply(ids, function(i) {
+      .boot_aggregate(resp, tr_key, unlist(rows_by_id[setdiff(ids, i)], use.names = FALSE), stim_key, stat_fn, response_transform)
+    }, numeric(length(stim_key)))
+    Y_jack <- matrix(Y_jack, nrow = length(stim_key))
+    n_jack <- ncol(Y_jack)
+    Y_list <- c(Y_list, lapply(seq_len(n_jack), function(j) list(y = Y_jack[, j], rows = NULL)))
+  }
   
   t0 <- Sys.time()
-  if (verbose) cat(sprintf("Refitting %d bootstrap replicates (%s)...\n", B, if (parallel) "future.apply" else "serial"))
+  if (verbose) cat(sprintf("Refitting %d bootstrap replicates%s (%s)...\n", B,
+                           if (n_jack > 0) sprintf(" + %d leave-one-cluster-out (jackknife) fits", n_jack) else "",
+                           if (parallel) "future.apply" else "serial"))
   if (is_nl) {
     # local polish from the full-data estimates (nl_mean_refit, global = FALSE)
     nl_boot_worker <- function(item, model, target, w_full, cf_names, fns = NULL) {
@@ -1084,6 +1122,8 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
     }
   }   # end of deployed-model refits
   elapsed <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
+  res_j <- if (n_jack > 0) res[B + seq_len(n_jack)] else list()
+  res <- res[seq_len(B)]
   
   # ---- Collect -----------------------------------------------------------------
   ok <- vapply(res, function(r) isTRUE(r$ok), logical(1))
@@ -1110,6 +1150,26 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
   design_dev <- vapply(res[ok], function(r) if (is.null(r$design_dev)) NA_real_ else as.numeric(r$design_dev), numeric(1))
   n_no_pd <- if (cls == "glmmTMB") sum(!vapply(res[ok], function(r) isTRUE(r$pdHess), logical(1))) else 0L
   n_no_conv <- if (is_nl) sum(!vapply(res[ok], function(r) isTRUE(r$converged), logical(1))) else NA_integer_
+  JK <- NULL; CFJ <- NULL; PSIJ <- NULL; DISPJ <- NULL
+  if (n_jack > 0) {
+    okj <- vapply(res_j, function(r) isTRUE(r$ok), logical(1))
+    if (sum(okj) < 3L) {
+      stop(sprintf("Only %d of %d leave-one-cluster-out (jackknife) fits succeeded: the BCa acceleration cannot be estimated. Use interval = \"bc\".",
+                   sum(okj), n_jack), call. = FALSE)
+    }
+    if (any(!okj)) {
+      warning(sprintf("%d of %d leave-one-cluster-out (jackknife) fits failed (clusters left out in those fits: %s); the BCa acceleration uses the other %d. See $replicates$jackknife.",
+                      sum(!okj), n_jack, paste(utils::head(ids[!okj], 5), collapse = ", "), sum(okj)), call. = FALSE)
+    }
+    CFJ <- do.call(rbind, lapply(res_j[okj], `[[`, "cf"))
+    colnames(CFJ) <- cf_names
+    PSIJ <- if (ordb) do.call(rbind, lapply(res_j[okj], `[[`, "psi")) else NULL
+    DISPJ <- if (prediction_intervals) do.call(rbind, lapply(res_j[okj], `[[`, "disp")) else NULL
+    JK <- list(coef = CFJ, psi = PSIJ, disp = DISPJ, n = n_jack, n_failed = sum(!okj), left_out = ids[okj],
+               failed = ids[!okj],
+               reasons = vapply(res_j[!okj], function(r) if (is.null(r$reason) || is.na(r$reason)) "unknown" else r$reason, character(1)),
+               n_not_converged = if (is_nl) sum(!vapply(res_j[okj], function(r) isTRUE(r$converged), logical(1))) else NA_integer_)
+  }
   
   # ---- Predictions: E[y] for newdata -------------------------------------------
   if (is_nl) {
@@ -1136,9 +1196,19 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
   if (n_bad_inv > 0) {
     stop(sprintf("The back-transform gave %d non-finite value(s) from finite model-scale predictions; use back_transform = FALSE.", n_bad_inv), call. = FALSE)
   }
+  # BCa acceleration per prediction row, from the jackknife fits (same scale as the limits)
+  accel_E <- NULL
+  if (!is.null(JK)) {
+    EJ <- if (is_nl) {
+      matrix(vapply(seq_len(nrow(CFJ)), function(j) .nl_mean(CFJ[j, ], nd_eval, L_new, model$spec), numeric(nrow(newdata))), nrow = nrow(newdata))
+    } else {
+      .boot_mean_map(X_new %*% t(CFJ), inv_link, PSIJ)
+    }
+    accel_E <- .boot_accel(matrix(inv(as.vector(EJ)), nrow = nrow(EJ)))
+  }
   # limits from the back-transformed replicates themselves, so they are already
   # ordered whatever the direction of the transform (no swap needed here)
-  ci_E <- .boot_limits(E_out, E0_out, probs, interval)
+  ci_E <- .boot_limits(E_out, E0_out, probs, interval, accel_E)
   pred <- data.frame(estimate = E0_out, bias = rowMeans(E_out, na.rm = TRUE) - E0_out,
                      p_below = .boot_p_below(E_out, E0_out),
                      lower = ci_E[, 1], upper = ci_E[, 2])
@@ -1165,22 +1235,25 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
   
   # ---- Coefficient tables ----------------------------------------------------------
   est_model <- cf0; names(est_model) <- cf_names
-  M_model <- CF
+  M_model <- CF; MJ_model <- CFJ         # bootstrap and jackknife (BCa only) matrices, same columns
   if (is_nl) {                       # estimated parameters only (fixed ones have no distribution)
     est_model <- est_model[model$estimated]
     M_model <- CF[, model$estimated, drop = FALSE]
+    if (!is.null(MJ_model)) MJ_model <- CFJ[, model$estimated, drop = FALSE]
   }
   if (ordb) {
     est_model <- c(est_model, psi1 = psi0[1], psi2 = psi0[2])
     M_model <- cbind(M_model, psi1 = PSI[, 1], psi2 = PSI[, 2])
+    if (!is.null(MJ_model)) MJ_model <- cbind(MJ_model, psi1 = PSIJ[, 1], psi2 = PSIJ[, 2])
   }
   if (prediction_intervals) {
     est_model <- c(est_model, stats::setNames(disp0, paste0("disp:", names(disp0))))
     D <- DISP
     colnames(D) <- paste0("disp:", names(disp0))
     M_model <- cbind(M_model, D)
+    if (!is.null(MJ_model)) { DJ <- DISPJ; colnames(DJ) <- colnames(D); MJ_model <- cbind(MJ_model, DJ) }
   }
-  coef_model <- .boot_coef_table(est_model, M_model, probs, interval)
+  coef_model <- .boot_coef_table(est_model, M_model, probs, interval, MJ_model)
   coef_model$note <- ""
   if (ordb) {
     psi_fixed <- spec$mean_info$psi_status == "fixed via map"
@@ -1198,13 +1271,19 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
     eqf <- function(cf) .boot_equation_coefs(stats::setNames(as.numeric(cf), names(cf0)), cmap, constants_model, spec$data, scaling)
     e0 <- eqf(cf0)
     reps <- lapply(seq_len(nrow(CF)), function(i) eqf(CF[i, ]))
-    keys <- unique(c(names(e0$coef), unlist(lapply(reps, function(r) names(r$coef)))))
+    repsJ <- if (is.null(CFJ)) list() else lapply(seq_len(nrow(CFJ)), function(i) eqf(CFJ[i, ]))
+    keys <- unique(c(names(e0$coef), unlist(lapply(c(reps, repsJ), function(r) names(r$coef)))))
     labs <- e0$label
-    for (r in reps) labs <- c(labs, r$label[setdiff(names(r$label), names(labs))])
-    M <- t(vapply(reps, function(r) { v <- r$coef[keys]; v[is.na(v)] <- 0; v }, numeric(length(keys))))
-    if (length(keys) == 1L) M <- matrix(M, ncol = 1)
+    for (r in c(reps, repsJ)) labs <- c(labs, r$label[setdiff(names(r$label), names(labs))])
+    to_mat <- function(rr) {
+      m <- t(vapply(rr, function(r) { v <- r$coef[keys]; v[is.na(v)] <- 0; v }, numeric(length(keys))))
+      if (length(keys) == 1L) m <- matrix(m, ncol = 1)
+      m
+    }
+    M <- to_mat(reps)
+    MJ <- if (length(repsJ)) to_mat(repsJ) else NULL
     est <- e0$coef[keys]; est[is.na(est)] <- 0
-    tab <- .boot_coef_table(stats::setNames(est, labs[keys]), M, probs, interval)
+    tab <- .boot_coef_table(stats::setNames(est, labs[keys]), M, probs, interval, MJ)
     list(tab = tab, M = stats::setNames(as.data.frame(M), labs[keys]))
   }, error = function(e) e)
   if (inherits(eq, "error")) {
@@ -1212,13 +1291,29 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
   } else if (!is.null(eq)) {
     coef_equation <- eq$tab
     EQ <- as.matrix(eq$M)
+    # ordbeta: the cutpoints appear in the printed equation too (unchanged by the
+    # deployment, so identical to coef_model's rows); psi2 only if the P1 terms are kept
+    if (ordb) {
+      keep_psi <- if (isTRUE(attr(deployed, "mean_info")$drop_p1)) 1L else 1:2
+      pn <- c("psi1", "psi2")[keep_psi]
+      P_eq <- PSI[, keep_psi, drop = FALSE]; colnames(P_eq) <- pn
+      PJ_eq <- if (is.null(PSIJ)) NULL else { m <- PSIJ[, keep_psi, drop = FALSE]; colnames(m) <- pn; m }
+      coef_equation <- rbind(coef_equation, .boot_coef_table(stats::setNames(psi0[keep_psi], pn), P_eq, probs, interval, PJ_eq))
+      EQ <- cbind(EQ, P_eq)
+    }
+    # notes as in coef_model: cutpoint notes copied, off-centre flags
+    coef_equation$note <- ""
+    m_note <- match(coef_equation$term, c("psi1", "psi2"))
+    for (i in which(!is.na(m_note))) coef_equation$note[i] <- coef_model$note[coef_model$term == coef_equation$term[i]]
+    off_eq <- is.finite(coef_equation$p_below) & (coef_equation$p_below < 0.4 | coef_equation$p_below > 0.6)
+    coef_equation$note[off_eq & coef_equation$note == ""] <- "off-centre (p_below outside 0.4-0.6)"
   }
   
   out <- list(
     predictions = pred,
     coef_model = coef_model,
     coef_equation = coef_equation,
-    replicates = list(coef = CF, psi = PSI, disp = DISP, eta = ETA, E = E, equation = EQ,
+    replicates = list(coef = CF, psi = PSI, disp = DISP, eta = ETA, E = E, equation = EQ, jackknife = JK,
                       response_raw = Yraw[, ok, drop = FALSE], response_original = stats::setNames(raw0, stim_key)),
     failures = list(n_failed = B - n_ok, reasons = sort(table(reasons), decreasing = TRUE),
                     warnings = warn_tab, n_without_pd_hessian = n_no_pd, n_not_converged = n_no_conv),
@@ -1549,23 +1644,49 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
 # interval limits per case (rows = cases, cols = replicates).
 # percentile: quantiles at probs. bc (bias-corrected percentile, Efron 1981):
 # z0 = qnorm(share of replicates below the estimate); limits are the quantiles at
-# pnorm(2 * z0 + qnorm(probs)). NA when the estimate lies outside the replicates.
-.boot_limits <- function(M, est, probs, method) {
+# pnorm(2 * z0 + qnorm(probs)). bca (Efron 1987): with acceleration a (one per
+# case, from .boot_accel()), the quantiles at pnorm(z0 + (z0 + za) / (1 - a (z0 + za)));
+# a = 0 gives bc. NA when the estimate lies outside the replicates, the
+# acceleration is unavailable, or 1 - a (z0 + za) <= 0 (the adjustment breaks down).
+.boot_limits <- function(M, est, probs, method, accel = NULL) {
   if (method == "percentile") return(.boot_q(M, probs))
+  if (method == "bca" && (is.null(accel) || length(accel) != nrow(M))) {
+    stop("Internal error: interval = \"bca\" needs one acceleration value per row.", call. = FALSE)
+  }
   za <- stats::qnorm(probs)
   p <- .boot_p_below(M, est)
   out <- matrix(NA_real_, nrow(M), 2)
   for (i in seq_len(nrow(M))) {
     if (!is.finite(p[i]) || p[i] <= 0 || p[i] >= 1) next
+    z0 <- stats::qnorm(p[i])
+    a <- if (method == "bca") accel[i] else 0
+    if (!is.finite(a)) next
+    den <- 1 - a * (z0 + za)
+    if (any(den <= 0)) next
     m <- M[i, ]; m <- m[is.finite(m)]
-    out[i, ] <- stats::quantile(m, stats::pnorm(2 * stats::qnorm(p[i]) + za), names = FALSE)
+    out[i, ] <- stats::quantile(m, stats::pnorm(z0 + (z0 + za) / den), names = FALSE)
   }
   out
 }
 
+# BCa acceleration per case from jackknife values (rows = cases, cols = leave-one-out
+# fits): a = sum(d^3) / (6 * sum(d^2)^1.5), d = mean - value (Efron 1987;
+# DiCiccio & Efron 1996). 0 when all jackknife values are equal; NA with < 3 finite values.
+.boot_accel <- function(J) {
+  vapply(seq_len(nrow(J)), function(i) {
+    v <- J[i, ]; v <- v[is.finite(v)]
+    if (length(v) < 3L) return(NA_real_)
+    d <- mean(v) - v
+    s2 <- sum(d^2)
+    if (s2 <= 0) return(0)
+    sum(d^3) / (6 * s2^1.5)
+  }, numeric(1))
+}
+
 # estimate, bootstrap SE, bias, p_below and interval limits; M = replicates x terms
-.boot_coef_table <- function(est, M, probs, method = "percentile") {
-  lim <- .boot_limits(t(M), unname(est), probs, method)
+.boot_coef_table <- function(est, M, probs, method = "percentile", MJ = NULL) {
+  accel <- if (method == "bca") .boot_accel(t(MJ)) else NULL
+  lim <- .boot_limits(t(M), unname(est), probs, method, accel)
   data.frame(term = names(est), estimate = unname(est), boot_se = unname(apply(M, 2, stats::sd, na.rm = TRUE)),
              boot_bias = unname(colMeans(M, na.rm = TRUE)) - unname(est),
              p_below = .boot_p_below(t(M), unname(est)),
@@ -1604,7 +1725,8 @@ print.boot_mean_model <- function(x, digits = 4, ...) {
   cat(sprintf("Stimulus response: %s of trial column '%s' per %s (%s), replacing model column '%s'. Rows per replicate: %s.\n",
               s$stat, s$response, paste(s$by, collapse = " + "), s$by_source, s$target,
               paste(unique(s$rows_per_replicate), collapse = "-")))
-  cat(sprintf("Intervals: %s, level %.3g.", if (s$interval == "bc") "bias-corrected percentile (BC)" else "percentile", s$level))
+  cat(sprintf("Intervals: %s, level %.3g.", switch(s$interval, bc = "bias-corrected percentile (BC)",
+                                                   bca = "bias-corrected and accelerated (BCa)", "percentile"), s$level))
   if (isTRUE(s$nl) && !isTRUE(s$nl_deployed)) {
     if (length(s$average_over) > 0) cat(sprintf(" Predictions average over %s (its linear-term columns set to 0).", paste(s$average_over, collapse = ", ")))
   } else if (length(s$constants) > 0) {
@@ -1621,14 +1743,23 @@ print.boot_mean_model <- function(x, digits = 4, ...) {
                                                    sm$recentre, stats::median(abs(sm$shift[sm$shift != 0])), max(abs(sm$shift))) else ", not recentred",
                 if (!is.null(sm$regrid)) sprintf("; then stochastically rounded to a %.3g grid (mean-preserving)", sm$regrid) else ""))
   }
-  if (s$interval == "bc" && s$B_ok < 1000) {
+  if (s$interval %in% c("bc", "bca") && s$B_ok < 1000) {
     cat(sprintf("  NOTE: only %d usable replicates; bias-corrected limits use more extreme quantiles and need B of about 1000-2000 or more (fine for testing).\n", s$B_ok))
   } else if (s$B_ok < 1000) {
     cat(sprintf("  NOTE: only %d usable replicates; percentile limits are imprecise below ~1000 (fine for testing).\n", s$B_ok))
   }
-  if (s$interval == "bc") {
+  if (s$interval %in% c("bc", "bca")) {
     n_na <- sum(is.na(x$predictions$lower)) + sum(is.na(x$coef_model$lower))
-    if (n_na > 0) cat(sprintf("  NOTE: %d bias-corrected interval(s) are NA: the estimate lies outside all its replicates.\n", n_na))
+    if (n_na > 0) {
+      cat(sprintf("  NOTE: %d bias-corrected interval(s) are NA: the estimate lies outside all its replicates%s.\n", n_na,
+                  if (s$interval == "bca") ", or the acceleration made the adjustment break down (|a| large)" else ""))
+    }
+  }
+  jk <- x$replicates$jackknife
+  if (!is.null(jk)) {
+    cat(sprintf("  BCa acceleration from %d leave-one-cluster-out fits%s%s.\n", jk$n - jk$n_failed,
+                if (jk$n_failed > 0) sprintf(" (%d failed and were left out)", jk$n_failed) else "",
+                if (isTRUE(jk$n_not_converged > 0)) sprintf("; %d did not report convergence (kept)", jk$n_not_converged) else ""))
   }
   if (s$unmatched_trial_rows > 0) {
     cat(sprintf("  NOTE: %d trial rows match no stimulus row and were ignored; %d clusters with no matching trials at all were dropped from the resampling pool. Check that this is intended (e.g. excluded conditions).\n",
@@ -1649,7 +1780,8 @@ print.boot_mean_model <- function(x, digits = 4, ...) {
   cat(if (isTRUE(s$nl)) "\nModel parameters (estimated ones):\n" else "\nModel coefficients (link scale):\n")
   print(format(x$coef_model, digits = digits), row.names = FALSE)
   if (!is.null(x$coef_equation)) {
-    cat("\nDeployed-equation coefficients (raw units, constants absorbed, unsimplified; eta scale, i.e. NOT sign-reversed for logit):\n")
+    cat(paste0("\nDeployed-equation coefficients (raw units, constants absorbed, unsimplified; eta scale, i.e. NOT sign-reversed for logit",
+               if (identical(s$family, "ordbeta")) "; cutpoints as printed, unchanged by the deployment" else "", "):\n"))
     print(format(x$coef_equation, digits = digits), row.names = FALSE)
   }
   cat(sprintf("\nPredictions (%d rows; first 6):\n", nrow(x$predictions)))
@@ -1704,7 +1836,11 @@ predict.boot_mean_model <- function(object, newdata = NULL, model, target = c("d
   if (!is.null(marginal_data)) stop("marginal_data is used only with marginal_over.", call. = FALSE)
   if (is.null(level)) level <- object$settings$level
   if (!(is.numeric(level) && length(level) == 1L && level > 0 && level < 1)) stop("level must be a single number in (0, 1).", call. = FALSE)
-  interval <- if (is.null(interval)) object$settings$interval else match.arg(interval, c("percentile", "bc"))
+  interval <- if (is.null(interval)) object$settings$interval else match.arg(interval, c("percentile", "bc", "bca"))
+  JK <- object$replicates$jackknife
+  if (interval == "bca" && is.null(JK)) {
+    stop("interval = \"bca\" needs the run's jackknife fits: re-run boot_mean_model() with interval = \"bca\".", call. = FALSE)
+  }
   probs <- c((1 - level) / 2, 1 - (1 - level) / 2)
   
   if (isTRUE(object$settings$nl)) {
@@ -1755,7 +1891,13 @@ predict.boot_mean_model <- function(object, newdata = NULL, model, target = c("d
     if (sum(is.finite(E) & !is.finite(E_out)) + sum(is.finite(E0) & !is.finite(E0_out)) > 0) {
       stop("The run's back-transform gave non-finite values for these predictions.", call. = FALSE)
     }
-    ci <- .boot_limits(E_out, E0_out, probs, interval)
+    EJ_out <- NULL
+    if (!is.null(JK)) {
+      EJ <- matrix(vapply(seq_len(nrow(JK$coef)), function(j) .nl_mean(JK$coef[j, ], nd_eval, L, model$spec), numeric(nrow(newdata))),
+                   nrow = nrow(newdata))
+      EJ_out <- matrix(inv(as.vector(EJ)), nrow = nrow(EJ))
+    }
+    ci <- .boot_limits(E_out, E0_out, probs, interval, if (interval == "bca") .boot_accel(EJ_out) else NULL)
     pred <- data.frame(estimate = E0_out, bias = rowMeans(E_out, na.rm = TRUE) - E0_out,
                        p_below = .boot_p_below(E_out, E0_out), lower = ci[, 1], upper = ci[, 2])
     num_in <- need[vapply(need, function(v) v %in% names(stim) && is.numeric(stim[[v]]) && is.numeric(newdata[[v]]), logical(1))]
@@ -1770,7 +1912,7 @@ predict.boot_mean_model <- function(object, newdata = NULL, model, target = c("d
     id_cols <- intersect(names(newdata), unique(c(object$settings$by, need)))
     out <- list(
       predictions = cbind(newdata[, id_cols, drop = FALSE], pred),
-      replicates = list(E = E_out, eta = NULL),
+      replicates = list(E = E_out, eta = NULL, E_jack = EJ_out),
       settings = list(target = target, level = level, interval = interval, B_ok = nrow(CF),
                       resample = if (is.null(object$settings$resample)) "clusters" else object$settings$resample,
                       constants = if (target != "deployed") NULL else if (run_dep) object$settings$constants else
@@ -1885,7 +2027,12 @@ predict.boot_mean_model <- function(object, newdata = NULL, model, target = c("d
   if (sum(is.finite(E) & !is.finite(E_out)) + sum(is.finite(E0) & !is.finite(E0_out)) > 0) {
     stop("The run's back-transform gave non-finite values for these predictions.", call. = FALSE)
   }
-  ci <- .boot_limits(E_out, E0_out, probs, interval)
+  EJ_out <- NULL
+  if (!is.null(JK)) {
+    EJ <- .boot_mean_map(X %*% t(JK$coef), inv_link, JK$psi)
+    EJ_out <- matrix(inv(as.vector(EJ)), nrow = nrow(EJ))
+  }
+  ci <- .boot_limits(E_out, E0_out, probs, interval, if (interval == "bca") .boot_accel(EJ_out) else NULL)
   pred <- data.frame(estimate = E0_out, bias = rowMeans(E_out, na.rm = TRUE) - E0_out,
                      p_below = .boot_p_below(E_out, E0_out), lower = ci[, 1], upper = ci[, 2])
   
@@ -1951,7 +2098,7 @@ predict.boot_mean_model <- function(object, newdata = NULL, model, target = c("d
   
   out <- list(
     predictions = cbind(newdata[, id_cols, drop = FALSE], pred),
-    replicates = list(E = E_out, eta = ETA),
+    replicates = list(E = E_out, eta = ETA, E_jack = EJ_out),
     settings = list(target = target, level = level, interval = interval, B_ok = ncol(ETA),
                     resample = if (is.null(object$settings$resample)) "clusters" else object$settings$resample,
                     constants = if (target == "deployed") attr(model, "constants") else NULL,
@@ -2061,9 +2208,14 @@ predict.boot_mean_model <- function(object, newdata = NULL, model, target = c("d
   E_avg <- rowsum(E_long * w_long, grp, reorder = TRUE)
   est <- as.numeric(rowsum(est_long * w_long, grp, reorder = TRUE))
   dimnames(E_avg) <- NULL
+  EJ_avg <- NULL
+  if (!is.null(inner$replicates$E_jack)) {
+    EJ_avg <- rowsum(inner$replicates$E_jack * w_long, grp, reorder = TRUE)
+    dimnames(EJ_avg) <- NULL
+  }
   level <- inner$settings$level; interval <- inner$settings$interval
   probs <- c((1 - level) / 2, 1 - (1 - level) / 2)
-  ci <- .boot_limits(E_avg, est, probs, interval)
+  ci <- .boot_limits(E_avg, est, probs, interval, if (interval == "bca") .boot_accel(EJ_avg) else NULL)
   pred <- data.frame(estimate = est, bias = rowMeans(E_avg, na.rm = TRUE) - est,
                      p_below = .boot_p_below(E_avg, est), lower = ci[, 1], upper = ci[, 2])
   flags <- split(inner$predictions$outside_range, grp)
@@ -2080,7 +2232,7 @@ predict.boot_mean_model <- function(object, newdata = NULL, model, target = c("d
   st$marginal_replaced <- replaced
   st$marginal_data_default <- is.null(marginal_data)
   out <- list(predictions = cbind(nd[, id_cols, drop = FALSE], pred),
-              replicates = list(E = E_avg, eta = NULL),
+              replicates = list(E = E_avg, eta = NULL, E_jack = EJ_avg),
               settings = st, checks = inner$checks)
   class(out) <- "boot_mean_predictions"
   out
