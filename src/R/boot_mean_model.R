@@ -4,7 +4,7 @@ require(glmmTMB)        # glmmTMB models
 require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 
 # =============================================================================
-# boot_mean_model.R  (v16.4)
+# boot_mean_model.R  (v16.5)
 #
 # Cluster-bootstrap uncertainty intervals for a stimulus-level model that has
 # been deployed with deploy_mean_model(), or for a non-linear mean model fitted
@@ -238,8 +238,17 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #                   and for ordbeta the cutpoints psi1 (and psi2 unless the
 #                   deployment dropped the P1 terms), which the deployment leaves
 #                   unchanged (same values and limits as in $coef_model). With
-#                   notes as in $coef_model. NULL for nl_mean_model fits, whose
-#                   $coef_model lists the estimated parameters only.
+#                   notes as in $coef_model. nl_mean_model fits: the constants of
+#                   the equation predictions use, in deploy_mean_model()'s printed
+#                   order (z_intercept, z_slope, nu, linear terms, predictor
+#                   parameters, fixed ones noted), on the z scale (NOT
+#                   sign-reversed; the printout uses L = -z). From an nl
+#                   deployment: its constants absorbed and factor columns
+#                   expanded into level terms ("linear: ..."), as printed (needs
+#                   deploy_mean_model.R). From an nl_mean_model: its own linear
+#                   coefficients (c_...), minus those average_over sets to 0.
+#                   NULL if it cannot be built: the reason is in
+#                   $checks$equation_unavailable.
 #   $replicates     matrices of replicate coefficients, cutpoints, dispersion
 #                   coefficients, eta and E (rows = newdata, cols = replicates);
 #                   $jackknife (interval = "bca"): the leave-one-cluster-out
@@ -486,6 +495,10 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #     # all.equal(bt2$predictions$lower, p_grid$predictions$lower)
 #
 # CHANGE LOG
+#   v16.5: coef_equation for nl_mean_model runs (it was always NULL): the
+#        equation constants with intervals, as deploy_mean_model() v18
+#        prints them for a deployment. If the table cannot be built, the
+#        reason is kept in $checks$equation_unavailable and printed.
 #   v16.4: coef_equation also lists the ordbeta cutpoints in the printed
 #        equation, and has a note column (as coef_model).
 #   v16.3: interval = "bca" (jackknife acceleration over clusters), in the run,
@@ -1266,9 +1279,13 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
   coef_model$note[off_centre & coef_model$note == ""] <- "off-centre (p_below outside 0.4-0.6)"
   
   coef_equation <- NULL; EQ <- NULL
-  eq <- if (is_nl) NULL else tryCatch({
-    cmap <- .build_column_map(spec$terms, names(cf0), spec$data, spec$contrasts, spec$xlevels)
-    eqf <- function(cf) .boot_equation_coefs(stats::setNames(as.numeric(cf), names(cf0)), cmap, constants_model, spec$data, scaling)
+  eq <- tryCatch({
+    eqf <- if (is_nl) {
+      .boot_nl_equation_fun(model, if (dep_nl) attr(deployed, "constants") else NULL, average_over)
+    } else {
+      cmap <- .build_column_map(spec$terms, names(cf0), spec$data, spec$contrasts, spec$xlevels)
+      function(cf) .boot_equation_coefs(stats::setNames(as.numeric(cf), names(cf0)), cmap, constants_model, spec$data, scaling)
+    }
     e0 <- eqf(cf0)
     reps <- lapply(seq_len(nrow(CF)), function(i) eqf(CF[i, ]))
     repsJ <- if (is.null(CFJ)) list() else lapply(seq_len(nrow(CFJ)), function(i) eqf(CFJ[i, ]))
@@ -1286,8 +1303,10 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
     tab <- .boot_coef_table(stats::setNames(est, labs[keys]), M, probs, interval, MJ)
     list(tab = tab, M = stats::setNames(as.data.frame(M), labs[keys]))
   }, error = function(e) e)
+  eq_error <- NULL
   if (inherits(eq, "error")) {
-    if (verbose) cat(sprintf("Deployed-equation coefficient intervals unavailable: %s\n", conditionMessage(eq)))
+    eq_error <- conditionMessage(eq)
+    if (verbose) cat(sprintf("Deployed-equation coefficient intervals unavailable: %s\n", eq_error))
   } else if (!is.null(eq)) {
     coef_equation <- eq$tab
     EQ <- as.matrix(eq$M)
@@ -1305,6 +1324,12 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
     coef_equation$note <- ""
     m_note <- match(coef_equation$term, c("psi1", "psi2"))
     for (i in which(!is.na(m_note))) coef_equation$note[i] <- coef_model$note[coef_model$term == coef_equation$term[i]]
+    # a fixed parameter keeps its value in every replicate (z_intercept can still vary when
+    # a deployment's constants are absorbed into it, hence the check on the spread)
+    if (is_nl && length(model$fixed) > 0) {
+      fx <- coef_equation$term %in% names(model$fixed) & is.finite(coef_equation$boot_se) & coef_equation$boot_se == 0
+      coef_equation$note[fx] <- "fixed (not estimated)"
+    }
     off_eq <- is.finite(coef_equation$p_below) & (coef_equation$p_below < 0.4 | coef_equation$p_below > 0.6)
     coef_equation$note[off_eq & coef_equation$note == ""] <- "off-centre (p_below outside 0.4-0.6)"
   }
@@ -1334,7 +1359,8 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
                     pred_off_centre = sum(is.finite(pred$p_below) & (pred$p_below < 0.4 | pred$p_below > 0.6))),
     checks = list(train_design_dev = dev_train, newdata_design_dev = dev_new,
                   replicate_design_dev_max = if (all(is.na(design_dev))) NA_real_ else max(design_dev, na.rm = TRUE),
-                  replicates_design_unchecked = if (is_nl) 0L else sum(is.na(design_dev)))
+                  replicates_design_unchecked = if (is_nl) 0L else sum(is.na(design_dev)),
+                  equation_unavailable = eq_error)
   )
   class(out) <- "boot_mean_model"
   if (verbose) print(out)
@@ -1693,6 +1719,60 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
              lower = lim[, 1], upper = lim[, 2], row.names = NULL, stringsAsFactors = FALSE)
 }
 
+# Non-linear mean models: a function giving, for one parameter vector, the constants
+# of the equation that predictions use, in the order deploy_mean_model() (v18)
+# prints them: z_intercept, z_slope, nu (Richards), the linear terms, the predictor
+# parameters (fixed ones included). z scale, NOT sign-reversed (the printout uses
+# L = -z). With a deployment (dep_constants = its constants, possibly none): the
+# linear terms reduced as deploy_mean_model() does (constants absorbed into
+# z_intercept, factor contrast columns expanded into level terms, labelled
+# "linear: <term>"); needs deploy_mean_model.R. Without one: the model's own
+# linear coefficients (c_<column>), minus the columns that average_over sets to 0.
+.boot_nl_equation_fun <- function(model, dep_constants, average_over) {
+  sp <- model$spec
+  li <- sp$lin_info
+  cn <- names(model$coefficients)
+  richards <- identical(sp$sigmoid, "richards")
+  lin_fun <- if (is.null(li)) {
+    function(cf) list(z0 = cf[["z_intercept"]], coef = numeric(0))
+  } else if (!is.null(dep_constants)) {
+    need <- c(".build_column_map", ".reduce_columns", ".format_piece_display")
+    miss <- need[!vapply(need, exists, logical(1), mode = "function")]
+    if (length(miss) > 0) stop(sprintf("source deploy_mean_model.R (v18+) to rebuild the deployed equation (missing: %s)", paste(miss, collapse = ", ")))
+    cmap <- .build_column_map(li$terms, c("(Intercept)", li$columns), model$data, contrasts = li$contrasts, xlevels = li$xlevels)
+    function(cf) {
+      lc <- c("(Intercept)" = cf[["z_intercept"]], stats::setNames(unname(cf[paste0("c_", li$columns)]), li$columns))
+      red <- .reduce_columns(lc, cmap, dep_constants, model$data)
+      lab <- vapply(red$terms, function(t) paste(vapply(t$pieces, .format_piece_display, character(1)), collapse = "*"), character(1))
+      list(z0 = red$beta0, coef = stats::setNames(vapply(red$terms, `[[`, numeric(1), "coef"), paste0("linear: ", lab)))
+    }
+  } else {
+    keep <- li$columns[!.boot_nl_averaged_columns(li, model$data[model$rows, , drop = FALSE], average_over)]
+    function(cf) list(z0 = cf[["z_intercept"]], coef = cf[paste0("c_", keep)])
+  }
+  function(cf) {
+    cf <- stats::setNames(as.numeric(cf), cn)
+    l <- lin_fun(cf)
+    th <- c(z_intercept = l$z0, z_slope = cf[["z_slope"]], if (richards) c(nu = cf[["nu"]]), l$coef, cf[sp$params])
+    if (anyDuplicated(names(th))) stop(sprintf("duplicate equation term names: %s", paste(unique(names(th)[duplicated(names(th))]), collapse = ", ")))
+    list(coef = th, label = stats::setNames(names(th), names(th)))
+  }
+}
+
+# which linear-term columns average_over sets to 0 (the rule of .nl_linear_matrix():
+# every column of a term that involves an averaged variable)
+.boot_nl_averaged_columns <- function(li, data, average_over) {
+  vars_avg <- intersect(average_over, all.vars(li$terms))
+  if (length(vars_avg) == 0L) return(rep(FALSE, length(li$columns)))
+  d <- data[1, , drop = FALSE]
+  for (v in intersect(names(li$xlevels), names(d))) if (is.factor(d[[v]])) attr(d[[v]], "contrasts") <- NULL
+  mf <- stats::model.frame(li$terms, d, xlev = li$xlevels, na.action = stats::na.pass)
+  mm <- stats::model.matrix(li$terms, mf, contrasts.arg = li$contrasts)
+  asg <- attr(mm, "assign")[match(li$columns, colnames(mm))]
+  if (anyNA(asg)) stop("the linear-term columns could not be matched to the model's terms")
+  vapply(asg, function(k) k > 0 && any(all.vars(stats::reformulate(li$term_labels[k])) %in% vars_avg), logical(1))
+}
+
 # coefficients of the deployed (printed) equation for one coefficient vector:
 # constants absorbed, affine shifts folded, un-scaled to raw units (not simplified)
 .boot_equation_coefs <- function(cf, cmap, constants_model, data, scaling) {
@@ -1765,6 +1845,9 @@ print.boot_mean_model <- function(x, digits = 4, ...) {
     cat(sprintf("  NOTE: %d trial rows match no stimulus row and were ignored; %d clusters with no matching trials at all were dropped from the resampling pool. Check that this is intended (e.g. excluded conditions).\n",
                 s$unmatched_trial_rows, s$unmatched_clusters))
   }
+  if (!is.null(x$checks$equation_unavailable)) {
+    cat(sprintf("  NOTE: equation coefficient intervals unavailable ($coef_equation is NULL): %s\n", x$checks$equation_unavailable))
+  }
   if (x$checks$replicates_design_unchecked > 0) {
     cat(sprintf("  NOTE: the refit design could not be compared with the deployed design for %d usable replicate(s) (rows used or model matrix unavailable); they were kept unchecked.\n",
                 x$checks$replicates_design_unchecked))
@@ -1780,8 +1863,9 @@ print.boot_mean_model <- function(x, digits = 4, ...) {
   cat(if (isTRUE(s$nl)) "\nModel parameters (estimated ones):\n" else "\nModel coefficients (link scale):\n")
   print(format(x$coef_model, digits = digits), row.names = FALSE)
   if (!is.null(x$coef_equation)) {
-    cat(paste0("\nDeployed-equation coefficients (raw units, constants absorbed, unsimplified; eta scale, i.e. NOT sign-reversed for logit",
-               if (identical(s$family, "ordbeta")) "; cutpoints as printed, unchanged by the deployment" else "", "):\n"))
+    cat(paste0(if (isTRUE(s$nl)) "\nEquation constants (as predictions use them; z scale, i.e. NOT sign-reversed: the deployed printout uses L = -z" else
+      "\nDeployed-equation coefficients (raw units, constants absorbed, unsimplified; eta scale, i.e. NOT sign-reversed for logit",
+      if (identical(s$family, "ordbeta")) "; cutpoints as printed, unchanged by the deployment" else "", "):\n"))
     print(format(x$coef_equation, digits = digits), row.names = FALSE)
   }
   cat(sprintf("\nPredictions (%d rows; first 6):\n", nrow(x$predictions)))
