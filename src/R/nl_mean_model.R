@@ -1,7 +1,8 @@
 require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of the fit)
+require(future.apply)
 
 # =============================================================================
-# nl_mean_model.R  (v6.2)
+# nl_mean_model.R  (v6.3)
 #
 # Non-linear mean models for a bounded response, fitted by (optionally
 # weighted, optionally penalised) least squares: a global search by
@@ -36,7 +37,7 @@ require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of
 #               sigmoid = c("logistic", "gompertz", "richards"),
 #               asymptotes = c(0, 1), weights = NULL, fixed = character(0),
 #               penalty = 0, penalty_scale = "relative", lower = NULL,
-#               upper = NULL, start = NULL, global = TRUE, n_seeds = 3L,
+#               upper = NULL, start = NULL, global = TRUE, n_seeds = 3L, parallel = FALSE,
 #               seed = 1L, de_control = list(),
 #               default_bounds = list(z_intercept = c(-20, 20),
 #                                     z_slope = c(-20, 20), c = c(-20, 20)),
@@ -45,7 +46,7 @@ require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of
 #   pa_predictor(N, metrics, weight = c("loudness_power", "constant"))
 #   se_weights(se, tau = 0, floor_frac = 0.1)
 #   nl_tau(object, se, floor_frac = 0.1)
-#   nl_profile(object, param, values, global = FALSE, weights = NULL)
+#   nl_profile(object, param, values, global = FALSE, weights = NULL, parallel = FALSE)
 #   nl_mean_refit(object, data, global = object$spec$refit_global, weights = NULL)
 #   predict(object, newdata = NULL, params = NULL, average_over = NULL,
 #           type = c("response", "z", "A"))
@@ -110,6 +111,20 @@ require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of
 #   n_seeds, seed
 #              Number of global runs, with seeds seed, seed + 1, ... (the RNG
 #              state is restored afterwards).
+#   parallel   TRUE: run the seeds of the global search on parallel workers
+#              (future.apply::future_lapply(), with the plan you set, e.g.
+#              future::plan(future::multisession, workers = 3); with no plan
+#              they run one after another). Each seed sets its own RNG state
+#              with your session's RNG kind, so the result is the same as
+#              with parallel = FALSE. Gains only with n_seeds > 1 and fits
+#              that take more than a few seconds. A predictor that uses
+#              objects from your session other than data columns and
+#              parameters (your own helper functions, or constants named in a
+#              formula predictor) needs them on the workers: they are not sent
+#              automatically, and the fit then stops with "No parameter value
+#              ... gave a finite objective". Refits (nl_mean_refit(),
+#              bootstrap, CV) never use it: those tools parallelise across
+#              their own replicates.
 #   de_control List of DEoptim.control() settings overriding the defaults
 #              (itermax = 200, NP = 10 x number of parameters, trace = FALSE).
 #   default_bounds
@@ -198,11 +213,12 @@ require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of
 #   weights: NULL uses the fit's weight column (re-read from data); a fit
 #   with a weight vector needs weights = a vector for data (one per row).
 #
-# nl_profile(object, param, values, global = FALSE, weights = NULL)
+# nl_profile(object, param, values, global = FALSE, weights = NULL, parallel = FALSE)
 #   Refits with param fixed at each of values and tabulates the objective,
 #   SSE, RMSE, R2, convergence and parameters at bounds; the lowest objective
 #   is the profile estimate. Suited to parameters that are hard to optimise
-#   directly (thresholds).
+#   directly (thresholds). parallel = TRUE fits the values on parallel
+#   workers (future.apply, your plan), each fit serial; same results.
 #
 # NOTES
 #   * Reported SSE, RMSE and R2 are unweighted, whatever the fit's weights.
@@ -237,6 +253,9 @@ require(DEoptim)   # DEoptim::DEoptim(): differential evolution (global stage of
 #   predict(m, newdata = grid)
 #
 # CHANGE LOG
+#   v6.3: parallel = TRUE in fit_nl_mean() (the global search's seeds) and in
+#       nl_profile() (the profile values), through future.apply; results as
+#       with parallel = FALSE.
 #   v6.2: build_predictor(): threshold = TRUE on "power" and "mixed_power"
 #       components (the metric X becomes max(X - thr, 0)); unknown component
 #       fields (e.g. a misspelt name) now stop instead of being ignored.
@@ -255,7 +274,7 @@ fit_nl_mean <- function(data, response, predictor, params = NULL, vars = NULL, t
                         h = c("log", "identity"), sigmoid = c("logistic", "gompertz", "richards"),
                         asymptotes = c(0, 1), weights = NULL, fixed = character(0), penalty = 0,
                         penalty_scale = "relative", lower = NULL, upper = NULL, start = NULL,
-                        global = TRUE, n_seeds = 3L, seed = 1L, de_control = list(),
+                        global = TRUE, n_seeds = 3L, seed = 1L, parallel = FALSE, de_control = list(),
                         default_bounds = list(z_intercept = c(-20, 20), z_slope = c(-20, 20), c = c(-20, 20)),
                         nu_bounds = c(0.05, 10), refit_global = FALSE, verbose = TRUE) {
   h <- match.arg(h)
@@ -317,6 +336,10 @@ fit_nl_mean <- function(data, response, predictor, params = NULL, vars = NULL, t
     stop("nu_bounds must be c(lo, hi) with 0 < lo < hi.", call. = FALSE)
   }
   if (!(is.numeric(n_seeds) && length(n_seeds) == 1L && n_seeds >= 1)) stop("n_seeds must be a positive whole number.", call. = FALSE)
+  if (!(is.logical(parallel) && length(parallel) == 1L && !is.na(parallel))) stop("parallel must be TRUE or FALSE.", call. = FALSE)
+  if (parallel && isTRUE(global) && !requireNamespace("future.apply", quietly = TRUE)) {
+    stop("parallel = TRUE needs the future.apply package.", call. = FALSE)
+  }
   
   # ---- weights ------------------------------------------------------------------------------
   w_all <- if (is.null(weights)) rep(1, nrow(data)) else if (is.character(weights) && length(weights) == 1L) {
@@ -443,13 +466,26 @@ fit_nl_mean <- function(data, response, predictor, params = NULL, vars = NULL, t
       else if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) rm(".Random.seed", envir = globalenv())
     }, add = TRUE)
     ctrl <- utils::modifyList(list(itermax = 200L, NP = 10L * length(pnames), trace = FALSE), de_control)
-    runs <- lapply(seq_len(n_seeds), function(i) {
+    run_seed <- function(i) {
       set.seed(seed + i - 1L)
       de <- DEoptim::DEoptim(objective, lower = unname(lo), upper = unname(hi), control = do.call(DEoptim::DEoptim.control, ctrl))
       pl <- polish(unname(de$optim$bestmem))
       if (pl$value <= de$optim$bestval) pl else list(par = stats::setNames(unname(de$optim$bestmem), pnames),
                                                      value = de$optim$bestval, converged = FALSE, message = "DE best (polish did not improve)")
-    })
+    }
+    runs <- if (parallel) {
+      # each worker gets this module's functions and the session's RNG kind, then sets the seed
+      # itself, so the runs are those of parallel = FALSE (future.seed = TRUE only silences
+      # future's RNG check; its streams are overridden by set.seed())
+      kinds <- RNGkind()
+      future.apply::future_lapply(seq_len(n_seeds), function(i, fns, kinds) {
+        for (nm in names(fns)) assign(nm, fns[[nm]], envir = globalenv())
+        do.call(RNGkind, as.list(kinds))
+        run_seed(i)
+      }, fns = .nl_worker_functions(environment(fit_nl_mean)), kinds = kinds, future.seed = TRUE)
+    } else {
+      lapply(seq_len(n_seeds), run_seed)
+    }
   } else {
     st <- stats::setNames(rep(NA_real_, length(pnames)), pnames)
     for (p in pnames) {
@@ -756,7 +792,9 @@ nl_mean_refit <- function(object, data, global = object$spec$refit_global, weigh
               nu_bounds = s$nu_bounds, refit_global = s$refit_global, verbose = FALSE)
 }
 
-nl_profile <- function(object, param, values, global = FALSE, weights = NULL) {
+nl_profile <- function(object, param, values, global = FALSE, weights = NULL, parallel = FALSE) {
+  if (!(is.logical(parallel) && length(parallel) == 1L && !is.na(parallel))) stop("parallel must be TRUE or FALSE.", call. = FALSE)
+  if (parallel && !requireNamespace("future.apply", quietly = TRUE)) stop("parallel = TRUE needs the future.apply package.", call. = FALSE)
   if (!inherits(object, "nl_mean_model")) stop("object must be an nl_mean_model.", call. = FALSE)
   if (!(is.character(param) && length(param) == 1L && param %in% names(object$coefficients))) {
     stop(sprintf("param must be one of: %s", paste(names(object$coefficients), collapse = ", ")), call. = FALSE)
@@ -767,7 +805,7 @@ nl_profile <- function(object, param, values, global = FALSE, weights = NULL) {
     if (identical(s$weights, "vector")) weights <- { w <- rep(NA_real_, nrow(object$data)); w[object$rows] <- object$weights; w }
     else weights <- s$weights
   }
-  fits <- lapply(values, function(v) {
+  fit_one <- function(v) {
     th <- s$theory; if (is.null(th)) th <- numeric(0); th[param] <- v
     tryCatch(fit_nl_mean(object$data, response = s$response, predictor = s$predictor, params = s$params,
                          vars = if (is.function(s$predictor)) s$vars else NULL, theory = th, linear = s$linear,
@@ -779,7 +817,18 @@ nl_profile <- function(object, param, values, global = FALSE, weights = NULL) {
                          default_bounds = s$default_bounds, nu_bounds = s$nu_bounds,
                          refit_global = s$refit_global, verbose = FALSE),
              error = function(e) conditionMessage(e))
-  })
+  }
+  # parallel: one profile value per task (each fit itself serial); results as with parallel = FALSE
+  fits <- if (parallel) {
+    kinds <- RNGkind()
+    future.apply::future_lapply(values, function(v, fns, kinds) {
+      for (nm in names(fns)) assign(nm, fns[[nm]], envir = globalenv())
+      do.call(RNGkind, as.list(kinds))
+      fit_one(v)
+    }, fns = .nl_worker_functions(environment(nl_profile)), kinds = kinds, future.seed = TRUE)
+  } else {
+    lapply(values, fit_one)
+  }
   ok <- vapply(fits, inherits, logical(1), "nl_mean_model")
   get <- function(f) vapply(seq_along(fits), function(i) if (ok[i]) f(fits[[i]]) else NA_real_, numeric(1))
   tab <- data.frame(value = values, objective = get(function(m) m$stats$objective), SSE = get(function(m) m$stats$SSE),
@@ -790,6 +839,14 @@ nl_profile <- function(object, param, values, global = FALSE, weights = NULL) {
   names(tab)[1] <- param
   best <- if (any(ok)) values[which.min(tab$objective)] else NA_real_
   structure(list(table = tab, best = best, param = param, fits = fits), class = "nl_profile")
+}
+
+# this module's functions, for parallel workers (the fit's closures look them up in the
+# workers' global environment, which future does not fill from the session)
+.nl_worker_functions <- function(env) {
+  nms <- c("fit_nl_mean", ".nl_linear_matrix", ".nl_apply_constants", ".nl_check_average", ".nl_sigmoid",
+           ".nl_predictor", ".nl_mean", "predict.nl_mean_model", "coef.nl_mean_model", "print.nl_mean_model")
+  mget(nms, envir = env, inherits = TRUE)
 }
 
 print.nl_profile <- function(x, digits = 6, ...) {

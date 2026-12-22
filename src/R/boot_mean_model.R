@@ -4,7 +4,7 @@ require(glmmTMB)        # glmmTMB models
 require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 
 # =============================================================================
-# boot_mean_model.R  (v16.5)
+# boot_mean_model.R  (v16.7)
 #
 # Cluster-bootstrap uncertainty intervals for a stimulus-level model that has
 # been deployed with deploy_mean_model(), or for a non-linear mean model fitted
@@ -231,7 +231,19 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #                   On the aggregated trial response's scale (see back_transform).
 #   $coef_model     model coefficients (plus ordbeta cutpoints psi1/psi2 and, with
 #                   prediction intervals, dispersion coefficients): estimate,
-#                   bootstrap SE, bootstrap bias, percentile limits, notes.
+#                   se (the standard error that goes with the reported interval:
+#                   the bootstrap SE, or the model's SE on Wald rows), bootstrap
+#                   SE, bootstrap bias, p_below (these three always describe the
+#                   bootstrap replicates), limits (percentile, BC or BCa, as set
+#                   by interval), ci, notes. For tables: estimate, se, lower,
+#                   upper, ci.
+#                   Column ci: how the interval was obtained ("bootstrap"; "Wald"
+#                   for an ordbeta cutpoint whose replicates sit almost entirely
+#                   (all but less than (1 - level)/2) on one side of the
+#                   estimate: resampling clusters changes the count of exact 0s
+#                   or 1s that sets it, so no bootstrap interval is usable and the
+#                   model's Wald interval from its sdreport replaces it, with a
+#                   note; "fixed" for a mapped cutpoint; "none" if neither works).
 #   $coef_equation  every constant of the deployed (printed) equation: the linear-
 #                   predictor coefficients in raw units, constants absorbed,
 #                   unsimplified, on the eta scale (NOT sign-reversed for logit),
@@ -495,6 +507,11 @@ require(glmtoolbox)     # glmgee models (only needed if you bootstrap one)
 #     # all.equal(bt2$predictions$lower, p_grid$predictions$lower)
 #
 # CHANGE LOG
+#   v16.7: coef_model and coef_equation gain se, the standard error matching
+#        each row's interval (model SE on Wald rows).
+#   v16.6: ordbeta cutpoints whose replicates sit almost entirely on one side of
+#        the estimate get the model's Wald interval (column ci, with a note) in
+#        coef_model and coef_equation.
 #   v16.5: coef_equation for nl_mean_model runs (it was always NULL): the
 #        equation constants with intervals, as deploy_mean_model() v18
 #        prints them for a deployment. If the table cannot be built, the
@@ -1267,13 +1284,52 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
     if (!is.null(MJ_model)) { DJ <- DISPJ; colnames(DJ) <- colnames(D); MJ_model <- cbind(MJ_model, DJ) }
   }
   coef_model <- .boot_coef_table(est_model, M_model, probs, interval, MJ_model)
+  # se: the standard error that goes with the reported interval (the bootstrap SE, or
+  # the model's SE where a Wald interval replaces the bootstrap one); boot_se, boot_bias
+  # and p_below always describe the bootstrap replicates
+  coef_model$se <- coef_model$boot_se
+  coef_model <- coef_model[, c("term", "estimate", "se", setdiff(names(coef_model), c("term", "estimate", "se")))]
+  coef_model$ci <- "bootstrap"
   coef_model$note <- ""
+  psi_wald <- NULL
   if (ordb) {
     psi_fixed <- spec$mean_info$psi_status == "fixed via map"
     coef_model$note[coef_model$term %in% c("psi1", "psi2")[psi_fixed]] <- "fixed via map"
+    coef_model$ci[coef_model$term %in% c("psi1", "psi2")[psi_fixed]] <- "fixed"
     yl <- suppressWarnings(as.numeric(eval(f_full[[2]], stim, env_eval)))
     if (!psi_fixed[1] && sum(yl == 0, na.rm = TRUE) == 0) coef_model$note[coef_model$term == "psi1"] <- "not identified (no 0s): interval meaningless"
     if (!psi_fixed[2] && sum(yl == 1, na.rm = TRUE) == 0) coef_model$note[coef_model$term == "psi2"] <- "not identified (no 1s): interval meaningless"
+    # A cutpoint is set by the count of exact 0s (psi1) or 1s (psi2) among the stimulus
+    # responses. Resampling clusters with replacement changes that count systematically
+    # (fewer distinct raters per stimulus), which can shift the whole replicate
+    # distribution to one side of the estimate. When fewer than (1 - level)/2 of the
+    # replicates lie on one side, no bootstrap interval is usable (the percentile one
+    # excludes the estimate, BC/BCa ones are NA or sit at the extreme replicate): the
+    # model's own Wald interval (from its sdreport) replaces it.
+    tail_min <- (1 - level) / 2
+    for (k in which(!psi_fixed)) {
+      tm <- c("psi1", "psi2")[k]; i <- which(coef_model$term == tm)
+      if (length(i) != 1L || grepl("^not identified", coef_model$note[i])) next
+      pb <- coef_model$p_below[i]
+      if (!(is.finite(pb) && min(pb, 1 - pb) < tail_min)) next
+      if (is.null(psi_wald)) psi_wald <- .boot_psi_wald(model, psi0, psi_fixed, level)
+      side <- if (pb < 0.5) "above" else "below"
+      share <- sprintf("%.2g%%", 100 * min(pb, 1 - pb))
+      if (all(is.finite(psi_wald$ci[k, ]))) {
+        coef_model$lower[i] <- psi_wald$ci[k, 1]; coef_model$upper[i] <- psi_wald$ci[k, 2]
+        coef_model$se[i] <- psi_wald$se[[k]]
+        coef_model$ci[i] <- "Wald"
+        coef_model$note[i] <- sprintf(paste0("Wald (model-based) interval: only %s of the bootstrap replicates lie %s the ",
+                                             "estimate (a systematic shift: resampling clusters changes the count of exact %ss)"),
+                                      share, if (side == "above") "below" else "above", if (k == 1L) "0" else "1")
+      } else {
+        coef_model$lower[i] <- NA_real_; coef_model$upper[i] <- NA_real_
+        coef_model$se[i] <- NA_real_
+        coef_model$ci[i] <- "none"
+        coef_model$note[i] <- sprintf("no usable interval: only %s of the replicates lie on one side of the estimate, and the Wald interval is unavailable (%s)",
+                                      share, psi_wald$reason)
+      }
+    }
   }
   off_centre <- with(coef_model, is.finite(p_below) & (p_below < 0.4 | p_below > 0.6))
   coef_model$note[off_centre & coef_model$note == ""] <- "off-centre (p_below outside 0.4-0.6)"
@@ -1320,15 +1376,22 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
       coef_equation <- rbind(coef_equation, .boot_coef_table(stats::setNames(psi0[keep_psi], pn), P_eq, probs, interval, PJ_eq))
       EQ <- cbind(EQ, P_eq)
     }
-    # notes as in coef_model: cutpoint notes copied, off-centre flags
+    # notes as in coef_model: cutpoint rows (limits, interval method, note) copied, off-centre flags
+    coef_equation$se <- coef_equation$boot_se
+    coef_equation <- coef_equation[, c("term", "estimate", "se", setdiff(names(coef_equation), c("term", "estimate", "se")))]
+    coef_equation$ci <- "bootstrap"
     coef_equation$note <- ""
     m_note <- match(coef_equation$term, c("psi1", "psi2"))
-    for (i in which(!is.na(m_note))) coef_equation$note[i] <- coef_model$note[coef_model$term == coef_equation$term[i]]
+    for (i in which(!is.na(m_note))) {
+      j <- which(coef_model$term == coef_equation$term[i])
+      coef_equation[i, c("se", "lower", "upper", "ci", "note")] <- coef_model[j, c("se", "lower", "upper", "ci", "note")]
+    }
     # a fixed parameter keeps its value in every replicate (z_intercept can still vary when
     # a deployment's constants are absorbed into it, hence the check on the spread)
     if (is_nl && length(model$fixed) > 0) {
       fx <- coef_equation$term %in% names(model$fixed) & is.finite(coef_equation$boot_se) & coef_equation$boot_se == 0
       coef_equation$note[fx] <- "fixed (not estimated)"
+      coef_equation$ci[fx] <- "fixed"
     }
     off_eq <- is.finite(coef_equation$p_below) & (coef_equation$p_below < 0.4 | coef_equation$p_below > 0.6)
     coef_equation$note[off_eq & coef_equation$note == ""] <- "off-centre (p_below outside 0.4-0.6)"
@@ -1719,6 +1782,30 @@ boot_mean_model <- function(deployed, trial_data, cluster, response,
              lower = lim[, 1], upper = lim[, 2], row.names = NULL, stringsAsFactors = FALSE)
 }
 
+# Wald intervals for the free ordbeta cutpoints from the model's own sdreport (TMB):
+# estimate +/- z * SE. Rows psi1, psi2 (NA where fixed or unavailable), with the
+# reason when unavailable. The sdreport's "psi" rows are the free cutpoints in order;
+# their estimates are checked against the extracted cutpoints.
+.boot_psi_wald <- function(model, psi0, psi_fixed, level) {
+  ci <- matrix(NA_real_, 2, 2, dimnames = list(c("psi1", "psi2"), c("lower", "upper")))
+  se_out <- c(psi1 = NA_real_, psi2 = NA_real_)
+  fail <- function(why) list(ci = ci, se = se_out, reason = why)
+  sdr <- tryCatch(model[["sdr"]], error = function(e) NULL)
+  if (is.null(sdr)) return(fail("the model has no sdreport ($sdr)"))
+  s <- tryCatch(summary(sdr, "fixed"), error = function(e) NULL)
+  if (is.null(s) || !all(c("Estimate", "Std. Error") %in% colnames(s))) return(fail("summary(model$sdr, \"fixed\") gave no estimates/SEs"))
+  r <- s[rownames(s) == "psi", , drop = FALSE]
+  free <- which(!psi_fixed)
+  if (nrow(r) != length(free)) return(fail(sprintf("%d 'psi' rows in the sdreport for %d free cutpoint(s)", nrow(r), length(free))))
+  est <- unname(r[, "Estimate"]); se <- unname(r[, "Std. Error"])
+  if (!isTRUE(all.equal(est, unname(psi0[free]), tolerance = 1e-6))) return(fail("the sdreport's cutpoints differ from the extracted ones"))
+  if (any(!is.finite(se) | se <= 0)) return(fail("no finite standard error (is the Hessian positive definite?)"))
+  z <- stats::qnorm(1 - (1 - level) / 2)
+  ci[free, ] <- cbind(est - z * se, est + z * se)
+  se_out[free] <- se
+  list(ci = ci, se = se_out, reason = NULL)
+}
+
 # Non-linear mean models: a function giving, for one parameter vector, the constants
 # of the equation that predictions use, in the order deploy_mean_model() (v18)
 # prints them: z_intercept, z_slope, nu (Richards), the linear terms, the predictor
@@ -1844,6 +1931,11 @@ print.boot_mean_model <- function(x, digits = 4, ...) {
   if (s$unmatched_trial_rows > 0) {
     cat(sprintf("  NOTE: %d trial rows match no stimulus row and were ignored; %d clusters with no matching trials at all were dropped from the resampling pool. Check that this is intended (e.g. excluded conditions).\n",
                 s$unmatched_trial_rows, s$unmatched_clusters))
+  }
+  n_wald <- sum(x$coef_model$ci == "Wald")
+  if (n_wald > 0) {
+    cat(sprintf(paste0("  NOTE: %d cutpoint interval(s) are the model's Wald intervals (column ci): their bootstrap replicates sit ",
+                       "almost entirely on one side of the estimate, a systematic shift from resampling (see note).\n"), n_wald))
   }
   if (!is.null(x$checks$equation_unavailable)) {
     cat(sprintf("  NOTE: equation coefficient intervals unavailable ($coef_equation is NULL): %s\n", x$checks$equation_unavailable))

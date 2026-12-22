@@ -3819,6 +3819,10 @@ m_dAQa_boot <- boot_mean_model(deployed=m_dAQa_deploy, trial_data=subjDataNoAmb.
                                prediction_intervals = FALSE, pi_draws = 10L,
                                parallel = TRUE, seed = 999, verbose = TRUE)
 
+write.csv(m_dAQa_boot$coef_equation,
+          file=file.path(outDataPath, "m_dAQa_boot_coef_deploy.csv"),
+          row.names=FALSE)
+
 UASLAEMaxLR_swp <- seq(min(stimDataNoAmb[['UASLAEMaxLRScl']]),
                            max(stimDataNoAmb[['UASLAEMaxLRScl']]),
                            length.out=20)
@@ -4179,14 +4183,14 @@ max_I <- max(stimDataNoAmb[[impuls]])
 pr_b <- build_predictor(N = loud, components = list(
   S = list(type = "power", x = sharp, threshold=TRUE,
            theory=c(thr=0), fixed='thr',
-           upper = c(w = 10*max_S, pow = 2), lower = c(w=0.001*max_S, pow = 0.1)),
+           upper = c(w = 10*max_S, pow = 2), lower = c(w=0, pow = 0)),
   M = list(type = "mixed_power", x = c(fluct, rough),
            theory = c(w = 2.18, pow = 0.4, mix = 0.6),
-           upper = c(w = 10*max_M, pow = 2), lower = c(w=0.001*max_M, pow = 0.1), fixed=c("mix")),
+           upper = c(w = 10*max_M, pow = 2), lower = c(w=0, pow = 0), fixed=c("mix")),
   T = list(type = "power", x = tonal, theory = c(w = 6.41, pow = 0.52),
-           upper = c(w = 10*max_T, pow = 2), lower = c(w=0.001*max_T, pow = 0.1)),
-  I = list(type = "power", x = impuls, theory = c(pow = -1.334),
-           upper = c(w = 10*max_I, pow = 2), lower = c(w=0.001*max_I, pow = -1.5))))
+           upper = c(w = 10*max_T, pow = 2), lower = c(w=0, pow = 0)),
+  I = list(type = "power", x = impuls,
+           upper = c(w = 10*max_I, pow = 2), lower = c(w=0, pow = 0))))
 
 m_temp <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
                       asymptotes = c(0, 10),
@@ -4195,7 +4199,7 @@ m_temp <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
                      default_bounds = list(z_intercept = c(-10, 10),
                                            z_slope = c(0, 2), c = c(-5, 5)),
                        n_seeds = 10, de_control = list(itermax = 400),
-                     seed = 1)
+                     seed = 1, parallel=TRUE)
 
 pf <- nl_profile(m_temp, "thr_S", values = unname(quantile(stimDataNoAmb[[sharp]], seq(0, 0.9, by = 0.05))))
 pf
@@ -4209,14 +4213,14 @@ pf
 pr_b <- build_predictor(N = loud, components = list(
   S = list(type = "power", x = sharp, threshold=TRUE,
            theory=c(thr=1.75),
-           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0.001*max_S, pow = -2, thr=1)),
+           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0, pow = 0, thr=1)),
   M = list(type = "mixed_power", x = c(fluct, rough),
            theory = c(w = 2.18, pow = 0.4, mix = 0.6),
-           upper = c(w = 10*max_M, pow = 2), lower = c(w=0.001*max_M, pow = 0.1), fixed=c("mix")),
+           upper = c(w = 10*max_M, pow = 2), lower = c(w=0, pow = 0), fixed=c("mix")),
   T = list(type = "power", x = tonal, theory = c(w = 6.41, pow = 0.52),
-           upper = c(w = 10*max_T, pow = 2), lower = c(w=0.001*max_T, pow = 0.1)),
-  I = list(type = "power", x = impuls, theory = c(pow = -1.334),
-           upper = c(w = 10*max_I, pow = 2), lower = c(w=0.001*max_I, pow = -1.5))))
+           upper = c(w = 10*max_T, pow = 2), lower = c(w=0, pow = 0)),
+  I = list(type = "power", x = impuls,
+           upper = c(w = 10*max_I, pow = 2), lower = c(w=0, pow = 0))))
 
 m_temp_thr <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
                         asymptotes = c(0, 10),
@@ -4225,7 +4229,7 @@ m_temp_thr <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
                        default_bounds = list(z_intercept = c(-10, 10),
                                              z_slope = c(0, 2), c = c(-5, 5)),
                        n_seeds = 10, de_control = list(itermax = 400),
-                       seed= 1)
+                       seed= 1, parallel=TRUE)
 
 ```
 
@@ -4250,18 +4254,18 @@ compare_mean_models(m_temp=cv_m_temp, m_temp_thr=cv_m_temp_thr)
 pr_b <- build_predictor(N = loud, components = list(
   S = list(type = "power", x = sharp, threshold=TRUE,
            theory=c(thr=1.75),
-           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0, pow = -2, thr=1)),
+           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0, pow = 0, thr=1)),
   M = list(type = "mixed_power", x = c(fluct, rough),
            theory = c(w = 2.18, pow = 0.4, mix = 0.6),
-           upper = c(w = 10*max_M, pow = 2), lower = c(w=0, pow = 0.1), fixed=c("mix")),
+           upper = c(w = 10*max_M, pow = 2), lower = c(w=0, pow = 0), fixed=c("mix")),
   T = list(type = "power", x = tonal, theory = c(w = 6.41, pow = 0.52),
-           upper = c(w = 10*max_T, pow = 2), lower = c(w=0, pow = 0.1)),
-  I = list(type = "power", x = impuls, theory = c(w=0.5, pow = -1.334),
-           upper = c(w = 10*max_I, pow = 2), lower = c(w=0, pow = -1.5))))
+           upper = c(w = 10*max_T, pow = 2), lower = c(w=0, pow = 0)),
+  I = list(type = "power", x = impuls,
+           upper = c(w = 10*max_I, pow = 2), lower = c(w=0, pow = 0))))
 
 sc <- c(w_M = 1.14, pow_M = 0.4,
         w_T = 3.205, pow_T = 0.52,
-        w_I = 1, pow_I = 1.334, thr_S=3.5)
+        thr_S=3.5)
 
 sigma2 <- m_temp_thr$stats$SSE / m_temp_thr$stats$n
 
@@ -4269,13 +4273,14 @@ m_dA9_pa <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
                         asymptotes = c(0, 10),
                        predictor = pr_b, h = "log", sigmoid = "gompertz",
                        linear = ~ I(log10(UASEvents)) + Experiment,
-                       penalty = 0.75 * sigma2, penalty_scale = sc,
+                       penalty = 0.25 * sigma2, penalty_scale = sc,
                        default_bounds = list(z_intercept = c(-10, 10),
                                              z_slope = c(0, 2), c = c(-5, 5)),
                        n_seeds = 10, de_control = list(itermax = 400),
-                       seed= 1)
+                       seed= 1, parallel=TRUE)
 
 ```
+
 #### generate deployment version
 
 ```{r}
@@ -4313,6 +4318,10 @@ m_dA9_pa_boot <- boot_mean_model(deployed=m_dA9_pa_deploy, trial_data=subjDataNo
                                  B = 2000, level = 0.95,
                                  prediction_intervals = FALSE, pi_draws = 10L,
                                  parallel = TRUE, seed = 999, verbose = TRUE)
+
+write.csv(m_dA9_pa_boot$coef_equation,
+          file=file.path(outDataPath, "m_dA9_pa_boot_coef_deploy.csv"),
+          row.names=FALSE)
 
 m_dA9_pa_dep_predict <- m_dA9_pa_deploy(stimDataNoAmb)
 
@@ -4401,57 +4410,23 @@ max_I <- max(stimDataNoAmb[[impuls]])
 pr_b <- build_predictor(N = loud, components = list(
   S = list(type = "power", x = sharp, threshold=TRUE,
            theory=c(thr=1.75),
-           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0.001*max_S, pow = -2, thr=0)),
+           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0, pow = 0, thr=0)),
   M = list(type = "mixed_power", x = c(fluct, rough),
            theory = c(w = 2.18, pow = 0.4, mix = 0.6),
-           upper = c(w = 10*max_M, pow = 2), lower = c(w=0.001*max_M, pow = 0), fixed=c("mix")),
+           upper = c(w = 10*max_M, pow = 2), lower = c(w=0, pow = 0), fixed=c("mix")),
   T = list(type = "power", x = tonal, theory = c(w = 6.41, pow = 0.52),
-           upper = c(w = 10*max_T, pow = 2), lower = c(w=0.001*max_T, pow = 0)),
-  I = list(type = "power", x = impuls, theory = c(pow = -1.334),
-           upper = c(w = 100*max_I, pow = 2), lower = c(w=0.001*max_I, pow = -1.5))))
+           upper = c(w = 10*max_T, pow = 2), lower = c(w=0, pow = 0)),
+  I = list(type = "power", x = impuls,
+           upper = c(w = 100*max_I, pow = 2), lower = c(w=0, pow = 0))))
 
-m_temp_dpa <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
+m_dA10_dpa <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
                       asymptotes = c(0, 10),
                      predictor = pr_b, h = "log", sigmoid = "gompertz",
                      linear = ~ I(log10(UASEvents)) + Experiment,
                      default_bounds = list(z_intercept = c(-10, 10),
                                            z_slope = c(0, 2), c = c(-5, 5)),
                        n_seeds = 10, de_control = list(itermax = 400),
-                     seed = 1)
-
-```
-
-#### penalised refit
-
-```{r}
-
-pr_b <- build_predictor(N = loud, components = list(
-  S = list(type = "power", x = sharp, threshold=TRUE,
-           theory=c(thr=1.75),
-           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0, pow = -2, thr=0)),
-  M = list(type = "mixed_power", x = c(fluct, rough),
-           theory = c(w = 2.18, pow = 0.4, mix = 0.6),
-           upper = c(w = 10*max_M, pow = 2), lower = c(w=0, pow = 0), fixed=c("mix")),
-  T = list(type = "power", x = tonal, theory = c(w = 6.41, pow = 0.52),
-           upper = c(w = 10*max_T, pow = 2), lower = c(w=0, pow = 0)),
-  I = list(type = "power", x = impuls, theory = c(pow = -1.334),
-           upper = c(w = 100*max_I, pow = 2), lower = c(w=0, pow = -1.5))))
-
-sc <- c(w_M = 1.14, pow_M = 0.4,
-        w_T = 3.205, pow_T = 0.52,
-        w_I = 1, pow_I = 1.334, thr_S=3.5)
-
-sigma2 <- m_temp_dpa$stats$SSE / m_temp_dpa$stats$n
-
-m_dA10_dpa <- fit_nl_mean(stimDataNoAmb, response = "dAnnoyanceMedian",
-                        asymptotes = c(0, 10),
-                       predictor = pr_b, h = "log", sigmoid = "gompertz",
-                       linear = ~ I(log10(UASEvents)) + Experiment,
-                       penalty = 1.25 * sigma2, penalty_scale = sc,
-                       default_bounds = list(z_intercept = c(-10, 10),
-                                             z_slope = c(0, 2), c = c(-5, 5)),
-                       n_seeds = 10, de_control = list(itermax = 400),
-                       seed= 1)
+                     seed = 1, parallel=TRUE)
 
 ```
 
@@ -4464,8 +4439,6 @@ m_dA10_dpa_deploy <- deploy_mean_model(m_dA10_dpa,
                                      on_imprecise = 'decimal')
 
 ```
-
-
 
 #### CV performance
 
@@ -4495,6 +4468,10 @@ m_dA10_dpa_boot <- boot_mean_model(deployed=m_dA10_dpa_deploy, trial_data=subjDa
                                B = 2000, level = 0.95,
                                prediction_intervals = FALSE, pi_draws = 10L,
                                parallel = TRUE, seed = 999, verbose = TRUE)
+
+write.csv(m_dA10_dpa_boot$coef_equation,
+          file=file.path(outDataPath, "m_dA10_dpa_boot_coef_deploy.csv"),
+          row.names=FALSE)
 
 m_dA10_dpa_dep_predict <- m_dA10_dpa_deploy(stimDataNoAmb)
 
@@ -4741,6 +4718,10 @@ m_dA11b_boot <- boot_mean_model(deployed=m_dA11b_deploy,
                                prediction_intervals = FALSE, pi_draws = 10L,
                                parallel = TRUE, seed = 999, verbose = TRUE)
 
+write.csv(m_dA11b_boot$coef_equation,
+          file=file.path(outDataPath, "m_dA11b_boot_coef_deploy.csv"),
+          row.names=FALSE)
+
 m_dA11b_dep_predict <- transform_dAnnoyMd(m_dA11b_deploy(stimDataNoAmb))
 
 R2means <- 1 - sum((stimDataNoAmb$dAnnoyanceMedian -
@@ -4983,6 +4964,10 @@ m_dA12c_boot <- boot_mean_model(deployed=m_dA12c_deploy, trial_data=subjDataNoAm
                                B = 2000, level = 0.95,
                                prediction_intervals = FALSE, pi_draws = 10L,
                                parallel = TRUE, seed = 999, verbose = TRUE)
+
+write.csv(m_dA12c_boot$coef_equation,
+          file=file.path(outDataPath, "m_dA12c_boot_coef_deploy.csv"),
+          row.names=FALSE)
 
 m_dA12c_dep_predict <- transform_dAnnoyMd(m_dA12c_deploy(stimDataNoAmb))
 
@@ -7926,7 +7911,7 @@ p1 <- ggplot(data=subset(m_dHA6j_bt_pred_1[['predictions']], UASEvents==1)) +
         axis.text.x=element_text(family = "serif", size=12)) +
 
   geom_point(data=subset(stimDataNoAmb, UASEvents==1),
-             mapping=aes(x=UASLAEMaxLR, y= dHighlyAnnoyedProp,
+             mapping=aes(x=UASLoudECMAPowAvg, y= dHighlyAnnoyedProp,
                          colour=factor(AmbientEnvCore),
                          shape=factor(AmbientEnvCore)),    
              size=1.5, alpha=0.5) +
@@ -7936,8 +7921,8 @@ p1 <- ggplot(data=subset(m_dHA6j_bt_pred_1[['predictions']], UASEvents==1)) +
   
   ggnewscale::new_scale_colour() +
 
-  geom_line(mapping=aes(x=UASLAEMaxLR, y=estimate, colour=factor(AmbLAF10ExMaxLR)), linewidth=1) +
-  geom_ribbon(mapping=aes(x=UASLAEMaxLR, ymin=lower, ymax=upper, fill=factor(AmbLAF10ExMaxLR)), alpha=0.2) +
+  geom_line(mapping=aes(x=UASLoudECMAPowAvg, y=estimate, colour=factor(AmbLAF10ExMaxLR)), linewidth=1) +
+  geom_ribbon(mapping=aes(x=UASLoudECMAPowAvg, ymin=lower, ymax=upper, fill=factor(AmbLAF10ExMaxLR)), alpha=0.2) +
   
   scale_colour_viridis_d(option='magma', begin=0.2, end=0.8, direction=1,
                          name=expression(paste("Ambient"~italic(L)[AF10]*","~dB)),
@@ -7947,12 +7932,12 @@ p1 <- ggplot(data=subset(m_dHA6j_bt_pred_1[['predictions']], UASEvents==1)) +
                        guide=guide_legend(reverse=TRUE)) +
   scale_shape_manual(values=c(6, 2, 0, 3),
                      guide=guide_legend(title="Ambient env.", reverse=TRUE)) +
-  scale_x_continuous(breaks=seq(55, 90, by=5)) +
+  scale_x_continuous(breaks=seq(1, 9, by=1)) +
   scale_y_continuous(breaks=seq(0, 1, by=0.1), labels=seq(0, 100, by=10)) +
   
-  coord_cartesian(xlim=c(54.5, 87), ylim=c(-0.05, 1.05), expand=FALSE) +
+  coord_cartesian(xlim=c(1.5, 8.7), ylim=c(-0.05, 1.05), expand=FALSE) +
   
-  labs(x=expression(paste("UAS"~italic(L)[AE]*","~dB)),
+  labs(x=expression(paste("UAS"~italic(N)^"*"*","~sone[SHM])),
        y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
 
 p2 <- ggplot(data=m_dHA6j_bt_pred_2[['predictions']]) +
@@ -9579,30 +9564,43 @@ max_I <- max(stimDataNoAmb[[impuls]])
 pr_b <- build_predictor(N = loud, components = list(
   S = list(type = "power", x = sharp, threshold=TRUE,
            theory=c(thr=1.75),
-           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0, pow = -2, thr=1)),
+           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0, pow = 0, thr=1)),
   M = list(type = "mixed_power", x = c(fluct, rough),
            theory = c(w = 2.18, pow = 0.4, mix = 0.6),
-           upper = c(w = 10*max_M, pow = 2), lower = c(w=0, pow = 0.1), fixed=c("mix")),
+           upper = c(w = 10*max_M, pow = 2), lower = c(w=0, pow = 0.0), fixed=c("mix")),
   T = list(type = "power", x = tonal, theory = c(w = 6.41, pow = 0.52),
-           upper = c(w = 10*max_T, pow = 2), lower = c(w=0, pow = 0.1)),
-  I = list(type = "power", x = impuls, theory = c(w=0.5, pow = -1.334),
-           upper = c(w = 10*max_I, pow = 2), lower = c(w=0, pow = -1.5))))
+           upper = c(w = 10*max_T, pow = 2), lower = c(w=0, pow = 0.0)),
+  I = list(type = "power", x = impuls, theory = c(w = 0, pow = 1),
+           upper = c(w = 10*max_I, pow = 2), lower = c(w=0, pow = 0.0))))
 
-sc <- c(w_M = 1.14, pow_M = 0.4,
+
+m_temp <- fit_nl_mean(stimDataNoAmb, response = "dHighlyAnnoyedProp",
+                      asymptotes = c(0, 1),
+                      predictor = pr_b, h = "identity", sigmoid = "gompertz",
+                      linear = ~ I(log10(UASEvents)) + Experiment,
+                      default_bounds = list(z_intercept = c(-10, 10),
+                                            z_slope = c(0, 2), c = c(-5, 5)),
+                      n_seeds = 10, de_control = list(itermax = 400),
+                      seed = 1, parallel = TRUE)
+
+sc <- c(w_M = 1.04, pow_M = 0.4,
         w_T = 3.205, pow_T = 0.52,
-        w_I = 1, pow_I = 1.334, thr_S=3.5)
+        thr_S = 3.5, pow_I = 1,
+        w_I = 1)
 
 sigma2 <- m_temp$stats$SSE / m_temp$stats$n
+
+# penalised refit
 
 m_dHA9_pa <- fit_nl_mean(stimDataNoAmb, response = "dHighlyAnnoyedProp",
                          asymptotes = c(0, 1),
                          predictor = pr_b, h = "identity", sigmoid = "gompertz",
                          linear = ~ I(log10(UASEvents)) + Experiment,
-                         penalty = 0.75 * sigma2, penalty_scale = sc,
+                         penalty = 0.25 * sigma2, penalty_scale = sc,
                          default_bounds = list(z_intercept = c(-10, 10),
                                                z_slope = c(0, 2), c = c(-5, 5)),
                          n_seeds = 10, de_control = list(itermax = 400),
-                         seed= 1)
+                         seed=1, parallel = TRUE)
 
 ```
 
@@ -9647,7 +9645,6 @@ m_dHA9_pa_boot <- boot_mean_model(deployed=m_dHA9_pa_deploy, trial_data=subjData
 write.csv(m_dHA9_pa_boot$coef_equation,
           file=file.path(outDataPath, "m_dHA9_pa_boot_coef_deploy.csv"),
           row.names=FALSE)
-
 
 m_dHA9_pa_dep_predict <- m_dHA9_pa_deploy(stimDataNoAmb)
 
@@ -9743,21 +9740,23 @@ max_I <- max(stimDataNoAmb[[impuls]])
 
 pr_b <- build_predictor(N = loud, components = list(
   S = list(type = "power", x = sharp, threshold=TRUE,
-           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0, pow = 0.1, thr=0)),
+           upper = c(w = 10*max_S, pow = 2, thr=2.5), lower = c(w=0, pow = 0, thr=0)),
   M = list(type = "mixed_power", x = c(fluct, rough),
            theory = c(mix = 0.6),
-           upper = c(w = 10*max_M, pow = 2), lower = c(w=0, pow = 0.1), fixed=c("mix")),
+           upper = c(w = 10*max_M, pow = 2), lower = c(w=0, pow = 0), fixed=c("mix")),
   T = list(type = "power", x = tonal,
-           upper = c(w = 10*max_T, pow = 2), lower = c(w=0, pow = 0.1)),
+           upper = c(w = 10*max_T, pow = 2), lower = c(w=0, pow = 0)),
   I = list(type = "power", x = impuls,
-           upper = c(w = 10*max_I, pow = 2), lower = c(w=0, pow = -1.5))))
+           upper = c(w = 10*max_I, pow = 2), lower = c(w=0, pow = 0))))
 
 m_dHA10_dpa <- fit_nl_mean(stimDataNoAmb, response = "dHighlyAnnoyedProp",
                           asymptotes = c(0, 1),
                          predictor = pr_b, h = "identity", sigmoid = "gompertz",
                          linear = ~ I(log10(UASEvents)) + Experiment,
                          default_bounds = list(z_intercept = c(-10, 10),
-                                               z_slope = c(0, 2), c = c(-5, 5)))
+                                               z_slope = c(0, 2), c = c(-5, 5)),
+                         n_seeds = 10, de_control = list(itermax = 400),
+                         seed=1, parallel = TRUE)
 
 ```
 #### generate deployment version
@@ -9780,7 +9779,7 @@ cv_m_dHA10_dpa <- cv_mean_model(m_dHA10_dpa_deploy, k = k_fold, reps = cv_reps,
                            strata = 'Experiment', group = 'StimNum',
                            seed = 1, parallel = TRUE)
 
-compare_mean_models(m_dA9_pa=cv_m_dA9_pa, m_dHA10_dpa=cv_m_dHA10_dpa)
+compare_mean_models(m_dHA9_pa=cv_m_dHA9_pa, m_dHA10_dpa=cv_m_dHA10_dpa)
 
 ```
 
