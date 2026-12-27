@@ -493,18 +493,18 @@ pHALAENLR <- data.frame(LAE = rangeLAENLR,
 
 pHALAENLR <- pHALAENLR |> tidyr::pivot_longer(cols=c(Quad1, Quad2, Quad3, Quad4), names_to="UAS", values_to="pHA")
 
-# adjust pHALAENLR LAE and LAEScl columns by -6 dB and make a new dataframe
-pHALAENLRAdj <- pHALAENLR |> dplyr::mutate(LAE = LAE - 6,
-                                           LAEScl = LAEScl - 6)
+# adjust pHALAENLR LAE and LAEScl columns by -5 dB and make a new dataframe
+pHALAENLRAdj <- pHALAENLR |> dplyr::mutate(LAE = LAE - 5,
+                                           LAEScl = LAEScl - 5)
 
 # make a new dataframe containing the min and max values at each LAE value from pHALAENLR
 pHALAENLRUASRange <- pHALAENLR |> dplyr::group_by(LAE, LAEScl) |>
                         dplyr::summarise(pHAmin = min(pHA),
                                          pHAmax = max(pHA), .groups='drop')
 
-# adjust pHALAENLRUASRange LAE and LAEScl columns by -6 dB and make a new dataframe
-pHALAENLRUASRangeAdj <- pHALAENLRUASRange |> dplyr::mutate(LAE = LAE - 6,
-                                                           LAEScl = LAEScl - 6)
+# adjust pHALAENLRUASRange LAE and LAEScl columns by -5 dB and make a new dataframe
+pHALAENLRUASRangeAdj <- pHALAENLRUASRange |> dplyr::mutate(LAE = LAE - 5,
+                                                           LAEScl = LAEScl - 5)
 
 pHALAENLRAir <- data.frame(LAE = rangeLAENLR,
                            LAEScl = rangeLAENLR - lae_centre,
@@ -514,9 +514,9 @@ pHALAENLRAir <- data.frame(LAE = rangeLAENLR,
 
 pHALAENLRAir <- pHALAENLRAir |> tidyr::pivot_longer(cols=c(Air_taxi, Helicopter_1, Helicopter_2), names_to="Type", values_to="pHA")
 
-# adjust pHALAENLRAir LAE and LAEScl columns by -6 dB and make a new dataframe
-pHALAENLRAirAdj <- pHALAENLRAir |> dplyr::mutate(LAE = LAE - 6,
-                                                 LAEScl = LAEScl - 6)
+# adjust pHALAENLRAir LAE and LAEScl columns by -5 dB and make a new dataframe
+pHALAENLRAirAdj <- pHALAENLRAir |> dplyr::mutate(LAE = LAE - 5,
+                                                 LAEScl = LAEScl - 5)
 
 # filter for pHA~0.5 and pHA~0.25
 pHALAENLRSel <- pHALAENLR |> dplyr::filter(abs(pHA - 0.5) < 0.002 | abs(pHA - 0.25) < 0.002)
@@ -643,18 +643,18 @@ pHALAEGwak <- data.frame(LAE = rangeLAEGwak,
 
 pHALAEGwak <- pHALAEGwak |> tidyr::pivot_longer(cols=c(H12W, F450, S1000), names_to="UAS", values_to="pHA")
 
-# adjust pHALAEGwak LAE and LAEScl columns by -6 dB and make a new dataframe
-pHALAEGwakAdj <- pHALAEGwak |> dplyr::mutate(LAE = LAE - 6,
-                                             LAEScl = LAEScl - 6)
+# adjust pHALAEGwak LAE and LAEScl columns by -5 dB and make a new dataframe
+pHALAEGwakAdj <- pHALAEGwak |> dplyr::mutate(LAE = LAE - 5,
+                                             LAEScl = LAEScl - 5)
 
 # make a new dataframe containing the min and max values at each LAE value from pHALAEGwak
 pHALAEGwakUASRange <- pHALAEGwak |> dplyr::group_by(LAE, LAEScl) |>
                         dplyr::summarise(pHAmin = min(pHA),
                                          pHAmax = max(pHA), .groups='drop')
 
-# adjust pHALAEGwakUASRange LAE and LAEScl columns by -6 dB and make a new dataframe
-pHALAEGwakUASRangeAdj <- pHALAEGwakUASRange |> dplyr::mutate(LAE = LAE - 6,
-                                                             LAEScl = LAEScl - 6)
+# adjust pHALAEGwakUASRange LAE and LAEScl columns by -5 dB and make a new dataframe
+pHALAEGwakUASRangeAdj <- pHALAEGwakUASRange |> dplyr::mutate(LAE = LAE - 5,
+                                                             LAEScl = LAEScl - 5)
 
 
 paramkGwakAir <- 0.229
@@ -667,9 +667,9 @@ pHALAEGwakAir <- data.frame(LAE = rangeLAEGwak,
 
 pHALAEGwakAir <- pHALAEGwakAir |> tidyr::pivot_longer(cols=c(Jet), names_to="Type", values_to="pHA")
 
-# adjust pHALAEGwakAir LAE and LAEScl columns by -6 dB and make a new dataframe
-pHALAEGwakAirAdj <- pHALAEGwakAir |> dplyr::mutate(LAE = LAE - 6,
-                                                   LAEScl = LAEScl - 6)
+# adjust pHALAEGwakAir LAE and LAEScl columns by -5 dB and make a new dataframe
+pHALAEGwakAirAdj <- pHALAEGwakAir |> dplyr::mutate(LAE = LAE - 5,
+                                                   LAEScl = LAEScl - 5)
 
 
 # filter for pHA~0.5 and pHA~0.25

@@ -5296,7 +5296,7 @@ ggplot(data=merge(m_dHA0a_boot[['predictions']][, c('StimNum', 'estimate', 'lowe
   coord_cartesian(xlim=c(-0.05, 1.05), ylim=c(-0.05, 1.05), expand=FALSE) +
   
   labs(x=expression(paste("%"~Highly~annoyed~"|"~HA~"'"[amb]~"("~test~")")),
-       y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb]))) +
+       y=expression(paste(Predicted~"%"~Highly~annoyed~"|"~HA~"'"[amb]))) +
   
   ggplot2::annotate("text", x=0.05, y=1,
                     label=deparse(bquote(italic(R)^2 == .(sprintf("%.3f", (round(R2means, 3)))))),
@@ -5357,7 +5357,7 @@ p1 <- ggplot(data=m_dHA0a_bt_pred_1[['predictions']]) +
   coord_cartesian(xlim=c(54.5, 87), ylim=c(-0.05, 1.05), expand=FALSE) +
   
   labs(x=expression(paste("UAS"~italic(L)[AE]*","~dB)),
-       y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
+       y=expression(paste("%"~Highly~annoyed~"|"~HA~"'"[amb])))
 
 p2 <- ggplot(data=m_dHA0a_bt_pred_2[['predictions']]) +
   theme(panel.grid = element_blank(), aspect.ratio=1.35,
@@ -5388,7 +5388,7 @@ p2 <- ggplot(data=m_dHA0a_bt_pred_2[['predictions']]) +
   coord_cartesian(xlim=c(54.5, 87), ylim=c(-0.05, 1.05), expand=FALSE) +
   
   labs(x=expression(paste("UAS"~italic(L)[AE]*","~dB)),
-       y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
+       y=expression(paste("%"~Highly~annoyed~"|"~HA~"'"[amb])))
 
 
 p3 <- ggplot(data=m_dHA0a_bt_pred_3[['predictions']]) +
@@ -5421,7 +5421,7 @@ p3 <- ggplot(data=m_dHA0a_bt_pred_3[['predictions']]) +
   coord_cartesian(xlim=c(54.5, 87), ylim=c(-0.05, 1.05), expand=FALSE) +
   
   labs(x=expression(paste("UAS"~italic(L)[AE]*","~dB)),
-       y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
+       y=expression(paste("%"~Highly~annoyed~"|"~HA~"'"[amb])))
 
 
 p4 <- ggplot(data=m_dHA0a_bt_pred_4[['predictions']]) +
@@ -5453,7 +5453,7 @@ p4 <- ggplot(data=m_dHA0a_bt_pred_4[['predictions']]) +
   coord_cartesian(xlim=c(54.5, 87), ylim=c(-0.05, 1.05), expand=FALSE) +
   
   labs(x=expression(paste("UAS"~italic(L)[AE]*","~dB)),
-       y=expression(paste(Predicted~"%"~highly~annoyed~"|"~HA~"'"[amb])))
+       y=expression(paste("%"~Highly~annoyed~"|"~HA~"'"[amb])))
 
 
 ((p1 | p2) + plot_layout(guides = "collect") & theme(legend.position = 'right'))  / ((p3 | p4) + plot_layout(guides = "collect") & theme(legend.position = 'right')) 

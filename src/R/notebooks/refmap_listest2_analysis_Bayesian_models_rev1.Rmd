@@ -10931,7 +10931,7 @@ mdA35_h520formula <- build_bf(y = "dAnnoyanceOrdBetaScl",
                                                       re = mdA35_h520_dpar_grp_level)))
 
 mdA35_h520Data <- subjDataNoAmb_h520[, all.vars(mdA35_h520formula$formula), drop=FALSE]
-stopifnot(abs(mean(mdA35_h520Data$UASLAEMaxLRScl, na.rm = TRUE)) < 0.05)   # centred on T150 data
+stopifnot(abs(mean(mdA35_h520Data$UASLAEMaxLRScl, na.rm = TRUE)) < 0.05)   # centred on H520 data
 
 ```
 
@@ -11518,6 +11518,22 @@ if (saveplots){
   unlink(paste(filename, ".pdf", sep=""))
 
 }
+
+```
+
+### Calculate and show LAE reference levels
+
+```{r}
+
+ref_levels <- function(df) {
+    ref <- subset(df, UASEvents == 1 & AmbientVariant == "Standard" &
+                      UASOperation == "Overflight" & UASProximity == "Far")
+    c(LAE_ref_dB   = mean(ref$UASLAEMaxLR,  na.rm = TRUE),
+      LAeq_ref_dB  = mean(ref$UASLAeqMaxLR, na.rm = TRUE),
+      LAE_typemean = mean(df$UASLAEMaxLR,   na.rm = TRUE))   # what fixed_at_mean used before
+}
+rbind(T150 = ref_levels(subjDataNoAmb_t150),
+      H520 = ref_levels(subjDataNoAmb_h520))
 
 ```
 
