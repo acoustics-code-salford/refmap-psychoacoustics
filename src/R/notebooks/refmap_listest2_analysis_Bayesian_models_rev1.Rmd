@@ -11291,7 +11291,7 @@ mdA35_h520predOp <- avg_predictions_manual(mdA35_h520,
                                               sample_new_levels = "gaussian",
                                              ndraws=ndraws_pred, seed=999,
                                             transform=transform_dAnnoy) |>
-  add_original_units(subjDataNoAmb_t150Scaling)
+  add_original_units(subjDataNoAmb_h520Scaling)
 
 mdA35_h520_ops_fixed_lae <- avg_comparisons_manual(
   mdA35_h520, newdata=subset(grid_fixed_lae, UASEvents==1 &
@@ -11364,7 +11364,7 @@ ggplot(data=mdA35_h520predOp) +
         text = element_text(family = "serif", size=16),
         axis.text=element_text(family = "serif", size=14)) +
   
-  geom_point(data=subset(stimDataNoAmb_t150, UASEvents==1),
+  geom_point(data=subset(stimDataNoAmb_h520, UASEvents==1),
              aes(x=UASLAEMaxLR, y=dAnnoyanceMean,
                  colour=UASOperation, shape=UASOperation),
              alpha=0.4, size=1.5) +
